@@ -8698,6 +8698,7 @@ function pmRenderProjects(){
           </div>
           <div class="pm-proj-actions">
             <button class="pm-proj-edit-img" onclick="event.stopPropagation();pmPickProjectLogo(${i})" title="${p.logo?'Trocar imagem':'Adicionar imagem'}">📷</button>
+            <button type="button" class="pm-btn" onclick="event.stopPropagation();dbDuplicateProject(pmFolderId,${i},'manager')">Duplicar</button>
             <button class="pm-proj-rename" onclick="event.stopPropagation();pmRenameProject(${i})" title="Renomear projeto">✏️</button>
             <button class="pm-proj-del" onclick="event.stopPropagation();pmDeleteProject(${i})" title="Excluir projeto">✕</button>
           </div>
@@ -10193,6 +10194,65 @@ function dbDupNotice(msg, isErr){
 }
 
 // ─── Duplicar pasta inteira (projetos + folhas) ─────────────────
+function dbDuplicateProject(fid, index, view){
+  try{
+    pmLoad();
+    bootSheetsOnce();
+    const projects = pmData[fid].projects;
+    const source = projects[index];
+    const copy = JSON.parse(JSON.stringify(source));
+    copy.id = 'p_' + gid();
+    const names = new Set(projects.map(p => (p.name || '').trim().toLocaleLowerCase('pt-BR')));
+    const base = (source.name || 'Projeto').replace(/^CÓPIA(?: \d+)? · /i, '');
+    let prefix = 'CÓPIA';
+    let number = 1;
+    while(names.has((prefix + ' · ' + base).toLocaleLowerCase('pt-BR'))){
+      prefix = 'CÓPIA ' + (++number);
+    }
+    copy.name = prefix + ' · ' + base;
+
+    const sidMap = Object.create(null);
+    const required = window.planSheetIdsForExport ? window.planSheetIdsForExport(source) : (source.sheets || []);
+    const additions = Array.from(new Set(required), sid => {
+      const original = sheets.find(sheet => sheet.id === sid);
+      if(!original) throw new Error('Uma folha vinculada não foi encontrada.');
+      const sheet = JSON.parse(JSON.stringify(original));
+      sheet.id = gid();
+      sidMap[sid] = sheet.id;
+      sheet.header = sheet.header || {};
+      const internalName = sheet.header.projeto || source.name;
+      sheet.header.projeto = internalName && internalName !== source.name
+        ? prefix + ' · ' + internalName.replace(/^CÓPIA(?: \d+)? · /i, '') : copy.name;
+      (sheet.rows || []).forEach((row, i) => { row.id = 'r_' + sheet.id + '_' + i; });
+      return sheet;
+    });
+    copy.sheets = (source.sheets || []).map(sid => sidMap[sid]);
+    if(copy.plans && copy.plans.length) copy.plans = planRemapImport(copy.plans, sidMap, true);
+
+    const previous = localStorage.getItem(SHEETS_KEY);
+    const nextSheets = sheets.concat(additions);
+    localStorage.setItem(SHEETS_KEY, JSON.stringify(nextSheets));
+    const previousSheets = sheets;
+    sheets = nextSheets;
+    projects.push(copy);
+    try{
+      pmSave();
+    }catch(error){
+      projects.pop();
+      sheets = previousSheets;
+      if(previous === null) localStorage.removeItem(SHEETS_KEY);
+      else localStorage.setItem(SHEETS_KEY, previous);
+      throw error;
+    }
+    if(view === 'manager') pmRenderProjects();
+    else if(view === 'company') openCompanyPage(currentCompany);
+    else openFolderPage(fid);
+    dbDupNotice('Projeto duplicado. Revise o nome e os dados da cópia.', false);
+  }catch(error){
+    dbDupNotice('Falha ao duplicar o projeto. ' + error.message, true);
+  }
+}
+
 function dbDuplicateFolder(fid){
   var newFid = null;
   try{
@@ -10630,6 +10690,7 @@ function openCompanyPage(clientName){
     var pTTPText  = pTTP === null ? '— TTP (sem allow.)' : 'TTP <strong style="color:' + pTTPColor + '">' + pTTP.toFixed(1) + '%</strong>';
     html += ''
       + '<div style="background:var(--surface3);border:1px solid var(--border);border-radius:10px;padding:12px;position:relative">'
+      + '<button type="button" class="pm-btn" onclick="dbDuplicateProject(' + dbEsc(JSON.stringify(item.fid)).replace(/"/g, '&quot;') + ',' + pmData[item.fid].projects.indexOf(p) + ',\'company\')">Duplicar</button>'
       + '<button onclick="dbDelById(' + JSON.stringify(p.id) + ')" title="Excluir projeto" style="position:absolute;top:8px;right:8px;background:transparent;border:none;color:var(--text3);cursor:pointer;font-size:12px" onmouseover="this.style.color=\'var(--red)\'" onmouseout="this.style.color=\'var(--text3)\'">✕</button>'
       + '<div class="mtm-project-full-name" style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:3px;padding-right:24px">' + dbEsc(p.name) + '</div>'
       + '<div style="font-size:10px;color:var(--text3);margin-bottom:10px">Criado em ' + dbEsc(p.date) + '</div>'
@@ -10829,6 +10890,7 @@ function openFolderPage(fid, manterRolagem){
         + '<div data-folder-project-index="' + pi + '" style="background:var(--surface3);border:1px solid var(--border);border-radius:10px;padding:12px;position:relative">'
         + '<div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px;margin-bottom:8px">'
         + '<button onclick="event.stopPropagation();dbSalvarProjetoIndividual(\'' + fid + '\',' + pi + ')" title="Salvar este projeto como arquivo .mtm.json" style="background:linear-gradient(135deg,#f5a623,#e07b00);color:#000;border:none;cursor:pointer;font-size:11px;border-radius:5px;padding:3px 8px;font-weight:800" onmouseover="this.style.filter=\'brightness(1.15)\'" onmouseout="this.style.filter=\'\'">💾</button>'
+        + '<button type="button" class="pm-btn" onclick="event.stopPropagation();dbDuplicateProject(\'' + fid + '\',' + pi + ')">Duplicar</button>'
         +   '<button onclick="event.stopPropagation();dbRenameProjectInFolder(\'' + fid + '\',' + pi + ')" title="Renomear projeto" style="background:var(--orangeBg);border:1px solid rgba(255,149,0,.4);color:var(--orange);cursor:pointer;font-size:11px;border-radius:5px;padding:3px 7px;font-weight:700" onmouseover="this.style.background=\'var(--orange)\';this.style.color=\'#fff\'" onmouseout="this.style.background=\'var(--orangeBg)\';this.style.color=\'var(--orange)\'">✏️</button>'
         +   '<button onclick="event.stopPropagation();dbDelProjectInFolder(\'' + fid + '\',' + pi + ')" title="Excluir projeto" style="background:var(--redBg);border:1px solid rgba(255,77,109,.4);color:var(--red);cursor:pointer;font-size:11px;border-radius:5px;padding:3px 7px;font-weight:700" onmouseover="this.style.background=\'var(--red)\';this.style.color=\'#fff\'" onmouseout="this.style.background=\'var(--redBg)\';this.style.color=\'var(--red)\'">✕</button>'
         + '</div>'
