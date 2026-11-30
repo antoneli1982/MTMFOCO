@@ -1765,7 +1765,7 @@ window.FIREBASE_CONFIG = {
   appId:             "1:323473561940:web:ee9f4e4f1f9ea53c5210c1"
 };
 </script>
-<script type="module" src="firebase-mtm.js?v=book-global-2"></script>
+<script type="module" src="firebase-mtm.js?v=duplicacao-firestore-1"></script>
 
 
 <!-- ============================================================
@@ -10194,14 +10194,17 @@ function dbDupNotice(msg, isErr){
 }
 
 // ─── Duplicar pasta inteira (projetos + folhas) ─────────────────
-function dbDuplicateProject(fid, index, view){
+let duplicatingProject = false;
+async function dbDuplicateProject(fid, index, view){
+  if(duplicatingProject) return;
+  duplicatingProject = true;
   try{
     pmLoad();
     bootSheetsOnce();
     const projects = pmData[fid].projects;
     const source = projects[index];
     const copy = JSON.parse(JSON.stringify(source));
-    copy.id = 'p_' + gid();
+    copy.id = 'p_' + crypto.randomUUID();
     const names = new Set(projects.map(p => (p.name || '').trim().toLocaleLowerCase('pt-BR')));
     const base = (source.name || 'Projeto').replace(/^CÓPIA(?: \d+)? · /i, '');
     let prefix = 'CÓPIA';
@@ -10217,7 +10220,7 @@ function dbDuplicateProject(fid, index, view){
       const original = sheets.find(sheet => sheet.id === sid);
       if(!original) throw new Error('Uma folha vinculada não foi encontrada.');
       const sheet = JSON.parse(JSON.stringify(original));
-      sheet.id = gid();
+      sheet.id = 'sh_' + crypto.randomUUID();
       sidMap[sid] = sheet.id;
       sheet.header = sheet.header || {};
       const internalName = sheet.header.projeto || source.name;
@@ -10229,27 +10232,19 @@ function dbDuplicateProject(fid, index, view){
     copy.sheets = (source.sheets || []).map(sid => sidMap[sid]);
     if(copy.plans && copy.plans.length) copy.plans = planRemapImport(copy.plans, sidMap, true);
 
-    const previous = localStorage.getItem(SHEETS_KEY);
-    const nextSheets = sheets.concat(additions);
-    localStorage.setItem(SHEETS_KEY, JSON.stringify(nextSheets));
-    const previousSheets = sheets;
-    sheets = nextSheets;
-    projects.push(copy);
-    try{
-      pmSave();
-    }catch(error){
-      projects.pop();
-      sheets = previousSheets;
-      if(previous === null) localStorage.removeItem(SHEETS_KEY);
-      else localStorage.setItem(SHEETS_KEY, previous);
-      throw error;
+    if(typeof window.mtmSalvarCopia !== 'function'){
+      throw new Error('Aguarde a conexão com o Firebase e tente novamente.');
     }
+    dbDupNotice('Salvando a cópia no Firebase…', false);
+    await window.mtmSalvarCopia(fid, source.id, copy, additions);
     if(view === 'manager') pmRenderProjects();
     else if(view === 'company') openCompanyPage(currentCompany);
     else openFolderPage(fid);
-    dbDupNotice('Projeto duplicado. Revise o nome e os dados da cópia.', false);
+    dbDupNotice('Cópia salva no Firebase. Revise o nome e os dados da cópia.', false);
   }catch(error){
     dbDupNotice('Falha ao duplicar o projeto. ' + error.message, true);
+  }finally{
+    duplicatingProject = false;
   }
 }
 
