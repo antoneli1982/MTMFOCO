@@ -31,7 +31,7 @@
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, getDocs, getDocsFromServer, doc, setDoc, deleteDoc, serverTimestamp
+  getFirestore, collection, getDocs, getDocsFromServer, doc, setDoc, deleteDoc, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 (function () {
@@ -82,9 +82,10 @@ import {
     try { return JSON.parse(localStorage.getItem(key) || '') || fallback; }
     catch (e) { return fallback; }
   }
+  let pmCacheStale = false;
   function safeJsonSet(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); }
-    catch (e) { warn('Falha ao salvar localStorage:', key, e); }
+    try { localStorage.setItem(key, JSON.stringify(value)); if (key === PM_KEY) pmCacheStale = false; }
+    catch (e) { if (key === PM_KEY) pmCacheStale = true; warn('Cache local indisponível:', key, e); }
   }
 
   function getSheetsLocal() {
@@ -330,11 +331,13 @@ import {
       setTimeout(window.mtmForceCloudSave, 60);
     };
     window.pmSave = function () {
-      if (originalPmSave) originalPmSave();
+      if (cloudReady) setPmLocal(getPmLocal());
+      else if (originalPmSave) originalPmSave();
       else setPmLocal(getPmLocal());
       queueCloudSave('pmSave');
     };
     window.pmLoad = function () {
+      if (pmCacheStale) return getPmLocal();
       if (originalPmLoad) originalPmLoad();
       const obj = safeJsonGet(PM_KEY, {});
       try { if (typeof window.pmData !== 'undefined') window.pmData = obj || {}; } catch (e) {}
@@ -402,6 +405,47 @@ import {
       toast('Erro ao iniciar Firebase: ' + (err && err.message ? err.message : err), true);
       if (typeof window.showDashboard === 'function') window.showDashboard();
     });
+    window.mtmSalvarCopia = async function (fid, sourceId, copy, additions) {
+      await inicializacao;
+      if (!cloudReady || !uid) throw new Error('O Firestore está indisponível. Verifique a conexão e tente novamente.');
+      const folder = getPmLocal()[fid];
+      const folderRef = doc(db, COL_PROJECTS, fid);
+      const before = JSON.stringify(Object.assign({ id: fid }, folder));
+      const baseline = syncedFolders[fid];
+      const committed = await runTransaction(db, async tx => {
+        const snapshot = await tx.get(folderRef);
+        const remote = snapshot.exists() ? snapshot.data() : null;
+        if (!remote && baseline) throw new Error('A pasta foi removida em outro dispositivo.');
+        // Não substitui alterações concorrentes quando também há mudanças locais.
+        let data = Object.assign({ id: fid }, folder);
+        if (remote && baseline && before === baseline) data = Object.assign({}, remote);
+        else if (remote && baseline) {
+          const same = (a, b) => {
+            if (a === b) return true;
+            if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+            const keys = Object.keys(a);
+            return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && same(a[k], b[k]));
+          };
+          if (!same(remote, JSON.parse(baseline))) throw new Error('A pasta mudou em outro dispositivo. Atualize a página para duplicar.');
+        } else if (remote) data = Object.assign({}, remote);
+        const projects = data.projects || [];
+        if (projects.some(p => p.id === copy.id)) return data;
+        if (!projects.some(p => p.id === sourceId)) throw new Error('Projeto de origem ausente na pasta.');
+        if (projects.some(p => p.name === copy.name)) throw new Error('Outra cópia já recebeu esse nome. Atualize a página.');
+        data.projects = projects.concat(copy);
+        additions.forEach(sheet => tx.set(doc(db, COL_SHEETS, sheet.id), sheet));
+        tx.set(folderRef, data);
+        return data;
+      });
+      const pm = getPmLocal();
+      const updated = Object.assign({}, committed);
+      delete updated.id;
+      pm[fid] = updated;
+      syncedFolders[fid] = JSON.stringify(Object.assign({ id: fid }, updated));
+      additions.forEach(sheet => { syncedSheets[sheet.id] = JSON.stringify(sheet); });
+      setSheetsLocal(getSheetsLocal().concat(additions));
+      setPmLocal(pm);
+    };
     window.mtmLerFolhasDoBook = async function () {
       await inicializacao;
       if (!db) throw new Error('Firestore indisponível.');
