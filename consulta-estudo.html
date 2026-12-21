@@ -1,0 +1,72 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Códigos do estudo | MTM em Foco</title>
+<style>*{box-sizing:border-box}body{margin:0;color:#152f52;background:#fff;font:15px/1.5 system-ui}main{padding:12px}select,button{font:inherit;color:inherit;border:1px solid #acc3dc;background:white;border-radius:7px;padding:8px;width:100%;margin:5px 0}button{cursor:pointer;color:#1259b4}p{margin:6px 0}h3{font-size:15px;margin:14px 0 4px}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}th{background:#153960;color:white}td,th{padding:8px;border-bottom:1px solid #d9e3f1;overflow-wrap:anywhere}td:first-child{font-weight:700;color:#1156ae}tr:nth-child(even){background:#f0f6ff}td:last-child,th:last-child{text-align:right}</style>
+<main><div id="picker"></div><p role="status" id="status">Consultando as folhas do MTM em Foco…</p><div id="rows"></div><button onclick="location.reload()" hidden id="retry">Tentar novamente</button></main>
+<script>window.FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyD3cOYgBvYbX8VHeYSe7ilY9c2ozKFtJZY",
+  authDomain:        "mtm-em-foco.firebaseapp.com",
+  databaseURL:       "https://mtm-em-foco-default-rtdb.firebaseio.com",
+  projectId:         "mtm-em-foco",
+  storageBucket:     "mtm-em-foco.firebasestorage.app",
+  messagingSenderId: "323473561940",
+  appId:             "1:323473561940:web:ee9f4e4f1f9ea53c5210c1"
+};</script>
+<script type="module">
+const names=["Flange de vedação frontal","Tubo de sucção","Poly-V","Filtro de óleo","Tubo de sucção de uso automotivo","Suporte inferior do motor","Suporte do mancal da árvore de manivelas","Flauta da rampa de combustível","Gancho de sustentação","Anel de encosto do mancal","Defletor de calor","Placa intermediária do cárter de óleo","Flauta do bico injetor","Bomba de combustível de alta pressão","Parafuso da tampa do cabeçote","Resfriador de óleo do motor de ignição por centelha","Separador de óleo e antichama do motor","Parafuso da polia VVT","Bomba de óleo","Parafuso da tampa do cabeçote","Flange de vedação","Tampa do mancal","Trava do bico injetor","Parafuso da polia do virabrequim","Retentor de válvula","Bocal da válvula borboleta","Bronzina do mancal do virabrequim (casquilho)","Poly-V","Poly-V","Parafuso da tampa da polia","Parte inferior do cárter de óleo automotivo","Retirada e fixação de embalagens na lavadora e análise do ciclo de lavagem.","Lavagem completa de caixas, com retirada da gaiola, transporte e alinhamento no palete.","Lavagem de virabrequim, com preparação, abastecimento na origem e no rack de destino e separação do berço do rack.","Descarga de bitrem na área externa demarcada.","Descarga de carreta na área externa demarcada.","Cross docking com descarga na área externa e posicionamento na área interna.","Cross docking com descarga na área externa e portão totalmente aberto.","Conferência da carga.","Abertura da cortina lateral da carreta (sider).","Preparação para o descarregamento.","Guarda de materiais em estoque.","Arqueamento de embalagens vazias.","Descarte de embalagens vazias de papelão.","Armazenamento de embalagens vazias.","Estudo dos tempos de percurso em cinco rotas.","Preparação de caixas para transbordo.","Preparação para o armazenamento de paletes.","Geração de códigos para a atividade de descer do caminhão.","Análise de viabilidade do posto de trabalho “Espeto”, comparando o modelo atual com o proposto.","Expedição de embalagens vazias por palete."],idx=Number(location.hash.slice(1))-1;
+const el=id=>document.getElementById(id),status=el('status'),rows=el('rows'),picker=el('picker');
+function add(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
+function norm(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function candidates(projects,idx){
+ const folder=idx<31?'transbordo':idx<34?'lavadora':idx<42?'recebimento':idx<48?'embalagens vazias':idx===48?'geracao':idx===49?'viabilidade':'recebimento';
+ const name=norm(names[idx]),words=name.split(' ').filter(x=>x.length>2);
+ const same=projects.filter(p=>norm(p.folder).includes(folder));
+ const list=(same.length?same:projects).map(p=>{
+ const title=norm(p.name),exact=title===name,match=(' '+title+' ').includes(' '+name+' ');
+ return {...p,exact,score:exact?1000:match?900:words.filter(w=>title.includes(w)).length}
+ }).sort((a,b)=>b.score-a.score);
+ return list
+}
+function render(sheet){
+ const data=(sheet.rows||[]).filter(r=>r&&String(r.code||'').trim());
+ if(!data.length)return 0;
+ add(rows,'h3',sheet.name||sheet.title||'Folha de processo');
+ const table=add(rows,'table',''),head=add(table,'tr','');
+ for(const label of ['Código','Atividade','TMU'])add(head,'th',label);
+ for(const r of data){const tr=add(table,'tr','');for(const value of [r.code,r.desc||'—',r.tmu??'—'])add(tr,'td',value)}
+ return data.length
+}
+let version=0;
+function fail(){status.textContent='Não foi possível consultar o MTM em Foco. Confira a conexão ou abra a consulta em outra aba.';el('retry').hidden=false}
+async function boot(){
+ if(!names[idx])throw Error();
+ const base='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+ const [app,auth,fs]=await Promise.all(['app','auth','firestore'].map(x=>import(base+x+'.js')));
+ const instance=app.initializeApp(window.FIREBASE_CONFIG);
+ const session=auth.getAuth(instance);
+ await session.authStateReady();
+ if(!session.currentUser)await auth.signInAnonymously(session);
+ const db=fs.getFirestore(instance);
+ const folders=await fs.getDocsFromServer(fs.collection(db,'projects'));
+ const projects=folders.docs.flatMap(d=>{const f=d.data();return (f.projects||[]).filter(p=>p&&p.sheets?.length).map((p,i)=>({name:p.name||'Projeto',folder:f.name||'',ids:[...new Set(p.sheets)],order:i+1}))});
+ const list=candidates(projects,idx);
+ if(!list.length){status.textContent='Não há projetos com folhas disponíveis.';return}
+ const label=add(picker,'label','Projeto no MTM em Foco');
+ const select=add(label,'select','');select.add(new Option('Selecione o projeto correspondente',''));
+ list.forEach((p,i)=>select.add(new Option(p.folder+' • '+p.order+' • '+p.name,String(i))));
+ select.onchange=async()=>{
+ const seq=++version;rows.replaceChildren();el('retry').hidden=true;
+ if(!select.value){status.textContent='Confirme o projeto para consultar os códigos.';return}
+ const p=list[Number(select.value)];status.textContent='Carregando as folhas…';
+ try{
+ const data=await Promise.all(p.ids.map(id=>fs.getDoc(fs.doc(db,'sheets',String(id)))));
+ if(seq!==version)return;
+ let total=0,missing=0;
+ for(const snap of data){if(snap.exists())total+=render(snap.data());else missing++}
+ status.textContent=(total?total+' registro(s) com código em '+(data.length-missing)+' folha(s).':'Nenhum código registrado nas folhas disponíveis.')+(missing?' Folhas indisponíveis: '+missing+'.':'')
+ }catch(e){if(seq===version)fail()}
+ };
+ const unique=names.filter(n=>norm(n)===norm(names[idx])).length===1;
+ if(unique&&list[0].score>=900&&(!list[1]||list[1].score<900)){select.value='0'}
+ await select.onchange()
+}
+boot().catch(fail);
+</script></html>
