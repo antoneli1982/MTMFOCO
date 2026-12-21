@@ -1377,6 +1377,9 @@ table.mtm tfoot tr.total-row td{
 .ac-tmu {color:var(--green);font-size:11px;font-weight:600;min-width:58px;text-align:right;font-family:'JetBrains Mono','Inter',monospace}
 .ac-desc{color:var(--text2);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+.ac-list.show .ac-desc{white-space:normal;overflow-wrap:anywhere;text-align:left}
+.ac-list.show{overscroll-behavior:contain;z-index:10000}
+@media print{.ac-list.show{display:none!important}}
 /* Folha content padding */
 .folha-content{display:none;padding:20px}
 .folha-content.active{display:block}
@@ -5652,38 +5655,83 @@ function renderRow(sid,rid,focus=false){
 
   const codeInp=tr.querySelector('[data-f="code"]');
   const acList=document.getElementById('ac-'+rid);
-  let acIdx=-1;
-
-  codeInp.addEventListener('input',()=>{
-    const v=codeInp.value.toUpperCase().trim();
-    row.code=codeInp.value;
-    showAC(v,acList,(code,tmu)=>{
-      codeInp.value=code; row.code=code; row.tmu=tmu;
-      tr.querySelector('[data-f="tmu"]').value=tmu;
-      calcRow(sid,rid); acList.classList.remove('show');
-      saveSheets();
-    });
+  let acIdx=-1,watch=null;
+  codeInp.setAttribute('role','combobox');
+  codeInp.setAttribute('aria-label','Código MTM');
+  codeInp.setAttribute('aria-controls',acList.id);
+  codeInp.setAttribute('aria-expanded','false');
+  codeInp.setAttribute('aria-autocomplete','list');
+  acList.setAttribute('role','listbox');
+  if(acList.showPopover)acList.setAttribute('popover','manual');
+  function closeCodes(){
+    watch?.abort();watch=null;
+    if(acList.hidePopover&&acList.isConnected&&acList.matches(':popover-open'))acList.hidePopover();
+    acList.classList.remove('show');
+    acList.replaceChildren();
     acIdx=-1;
-  });
-
-  codeInp.addEventListener('keydown',e=>{
-    const items=acList.querySelectorAll('.ac-item');
-    if(e.key==='ArrowDown'){e.preventDefault();acIdx=Math.min(acIdx+1,items.length-1);hlAC(items,acIdx)}
-    else if(e.key==='ArrowUp'){e.preventDefault();acIdx=Math.max(acIdx-1,0);hlAC(items,acIdx)}
-    else if(e.key==='Enter'&&acIdx>=0){e.preventDefault();items[acIdx]?.click()}
-    else if(e.key==='Escape'){acList.classList.remove('show')}
-    else if(e.key==='Enter'&&acIdx<0){
-      const v=codeInp.value.toUpperCase().trim();
-      if(MATRIZ[v]&&!row.tmu){row.tmu=MATRIZ[v].tmu;tr.querySelector('[data-f="tmu"]').value=MATRIZ[v].tmu;calcRow(sid,rid);saveSheets();}
-      acList.classList.remove('show');
+    codeInp.setAttribute('aria-expanded','false');
+    codeInp.removeAttribute('aria-activedescendant');
+    if(activeMtmList===closeCodes)activeMtmList=null;
+  }
+  function positionCodes(){
+    if(!codeInp.isConnected)return closeCodes();
+    const r=codeInp.getBoundingClientRect(),w=Math.min(540,innerWidth-20);
+    const down=innerHeight-r.bottom-10,up=r.top-10;
+    const above=down<240&&up>down;
+    Object.assign(acList.style,{position:'fixed',inset:'auto',margin:'0',padding:'0',boxSizing:'border-box',
+      left:Math.max(10,Math.min(r.left,innerWidth-w-10))+'px',width:w+'px',minWidth:'0',maxWidth:'none',
+      maxHeight:Math.min(330,Math.max(60,above?up:down))+'px',
+      top:above?'auto':r.bottom+4+'px',bottom:above?innerHeight-r.top+4+'px':'auto'});
+  }
+  function openCodes(val){
+    if(codeInp.disabled||codeInp.readOnly)return;
+    if(activeMtmList&&activeMtmList!==closeCodes)activeMtmList();
+    acIdx=-1;codeInp.removeAttribute('aria-activedescendant');
+    if(!showAC(val,acList))return closeCodes();
+    activeMtmList=closeCodes;
+    if(!watch){
+      watch=new AbortController();
+      const signal=watch.signal;
+      window.addEventListener('resize',positionCodes,{signal});
+      window.addEventListener('scroll',e=>{if(e.target!==acList)positionCodes()},{capture:true,signal});
+      document.addEventListener('pointerdown',e=>{if(e.target!==codeInp&&!acList.contains(e.target))closeCodes()},{capture:true,signal});
+      if(acList.showPopover)acList.showPopover();
     }
-  });
-
-  codeInp.addEventListener('blur',()=>{
-    setTimeout(()=>acList.classList.remove('show'),200);
+    positionCodes();acList.scrollTop=0;
+    codeInp.setAttribute('aria-expanded','true');
+  }
+  function chooseCode(it){
+    if(!it)return;
+    const code=it.dataset.code;
+    codeInp.value=row.code=code;
+    tr.querySelector('[data-f="tmu"]').value=row.tmu=MATRIZ[code].tmu;
+    closeCodes();calcRow(sid,rid);saveSheets();
+  }
+  acList.addEventListener('mousedown',e=>e.preventDefault());
+  acList.addEventListener('click',e=>chooseCode(e.target.closest('.ac-item')));
+  codeInp.addEventListener('click',()=>openCodes(''));
+  codeInp.addEventListener('input',()=>openCodes(codeInp.value.toUpperCase().trim()));
+  codeInp.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();
+      if(!watch)openCodes('');
+      const items=acList.children;
+      if(!items.length)return;
+      if(acIdx>=0)items[acIdx].setAttribute('aria-selected','false');
+      acIdx=e.key==='ArrowDown'?Math.min(acIdx+1,items.length-1):Math.max(acIdx-1,0);
+      items[acIdx].setAttribute('aria-selected','true');
+      codeInp.setAttribute('aria-activedescendant',items[acIdx].id);
+      hlAC(Array.from(items),acIdx);
+    }else if(e.key==='Escape')closeCodes();
+    else if(e.key==='Enter'&&acIdx>=0){
+      e.preventDefault();e.stopImmediatePropagation();chooseCode(acList.children[acIdx]);
+    }else if(e.key==='Enter'){fillCodeTime();closeCodes()}
+  },true);
+  function fillCodeTime(){
     const v=codeInp.value.toUpperCase().trim();
-    if(MATRIZ[v]&&!row.tmu){row.tmu=MATRIZ[v].tmu;tr.querySelector('[data-f="tmu"]').value=MATRIZ[v].tmu;calcRow(sid,rid);saveSheets();}
-  });
+    if(MATRIZ[v]&&!row.tmu){row.tmu=MATRIZ[v].tmu;tr.querySelector('[data-f="tmu"]').value=row.tmu;calcRow(sid,rid);saveSheets();}
+  }
+  codeInp.addEventListener('blur',()=>{closeCodes();fillCodeTime()});
 
   // Recalcula TOTAL TMU / TOTAL (S) ao desenhar a linha. Corrige linhas
   // carregadas do localStorage ou sincronizadas da nuvem que vinham com o
@@ -5698,20 +5746,18 @@ function hlAC(items,idx){
   items[idx]?.scrollIntoView({block:'nearest'});
 }
 
-function showAC(val,list,onSel){
-  if(!val){list.classList.remove('show');return}
-  const m=Object.entries(MATRIZ).filter(([c])=>c.startsWith(val)||c.includes(val)).slice(0,18);
-  if(!m.length){list.classList.remove('show');return}
-  list.innerHTML=m.map(([c,info])=>`
-    <div class="ac-item" data-code="${c}" data-tmu="${info.tmu}">
-      <span class="ac-code">${c}</span>
+var activeMtmList;
+function showAC(val,list){
+  const m=Object.entries(MATRIZ).filter(([code])=>code.includes(val));
+  if(!m.length)return false;
+  list.innerHTML=m.map(([c,info],i)=>`
+    <div class="ac-item" id="${list.id}-${i}" role="option" aria-selected="false" data-code="${esc(c)}" data-tmu="${info.tmu}">
+      <span class="ac-code">${esc(c)}</span>
       <span class="ac-tmu">${info.tmu} TMU</span>
-      <span class="ac-desc">${info.desc}</span>
+      <span class="ac-desc">${esc(info.desc)}</span>
     </div>`).join('');
-  list.querySelectorAll('.ac-item').forEach(it=>{
-    it.addEventListener('mousedown',()=>onSel(it.dataset.code,parseFloat(it.dataset.tmu)));
-  });
   list.classList.add('show');
+  return true;
 }
 
 function calcRow(sid,rid){
