@@ -752,6 +752,9 @@ tr.row-drop-below td{border-bottom:2px solid var(--accent)!important}
 
 /* AUTOCOMPLETE */
 .code-wrap{position:relative}
+.code-wrap .mtm-code-link{display:block;width:100%;margin:2px 0 0;padding:3px 1px;border:0;border-radius:4px;background:transparent;color:var(--accent);font:600 11px/1.25 Inter,sans-serif;white-space:normal;text-align:center;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.code-wrap .mtm-code-link:hover,.code-wrap .mtm-code-link:focus-visible{background:var(--accentBg);outline:1px solid currentColor}
+@media print{.code-wrap .mtm-code-link{display:none!important}}
 .ac-list{
   position:absolute;top:calc(100% + 2px);left:0;z-index:1000;
   background:var(--surface);border:1.5px solid var(--accent);border-radius:8px;
@@ -5567,6 +5570,7 @@ function renderRow(sid,rid,focus=false){
     </select></td>
     <td><div class="code-wrap">
       <input class="ci ci-code" placeholder="CÓDIGO" data-f="code" autocomplete="off" spellcheck="false" value="${esc(row.code||'')}">
+      <button type="button" class="mtm-code-link" aria-haspopup="listbox" aria-controls="ac-${rid}" aria-expanded="false">Clique para ver os códigos</button>
       <div class="ac-list" id="ac-${rid}"></div>
     </div></td>
     <td><input class="ci ci-tmu" placeholder="0" data-f="tmu" value="${esc(row.tmu||'')}"></td>
@@ -5655,6 +5659,7 @@ function renderRow(sid,rid,focus=false){
 
   const codeInp=tr.querySelector('[data-f="code"]');
   const acList=document.getElementById('ac-'+rid);
+  const codeLink=tr.querySelector('.mtm-code-link');
   let acIdx=-1,watch=null;
   codeInp.setAttribute('role','combobox');
   codeInp.setAttribute('aria-label','Código MTM');
@@ -5669,6 +5674,7 @@ function renderRow(sid,rid,focus=false){
     acList.classList.remove('show');
     acList.replaceChildren();
     acIdx=-1;
+    codeLink.setAttribute('aria-expanded','false');
     codeInp.setAttribute('aria-expanded','false');
     codeInp.removeAttribute('aria-activedescendant');
     if(activeMtmList===closeCodes)activeMtmList=null;
@@ -5698,6 +5704,7 @@ function renderRow(sid,rid,focus=false){
       if(acList.showPopover)acList.showPopover();
     }
     positionCodes();acList.scrollTop=0;
+    codeLink.setAttribute('aria-expanded','true');
     codeInp.setAttribute('aria-expanded','true');
   }
   function chooseCode(it){
@@ -5709,6 +5716,10 @@ function renderRow(sid,rid,focus=false){
   }
   acList.addEventListener('mousedown',e=>e.preventDefault());
   acList.addEventListener('click',e=>chooseCode(e.target.closest('.ac-item')));
+  codeLink.addEventListener('click',()=>{
+    codeInp.focus({preventScroll:true});
+    openCodes('');
+  });
   codeInp.addEventListener('click',()=>openCodes(''));
   codeInp.addEventListener('input',()=>openCodes(codeInp.value.toUpperCase().trim()));
   codeInp.addEventListener('keydown',e=>{
