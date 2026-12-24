@@ -58,7 +58,7 @@ let browser;
   });
   await page.locator('#db-proj-list button[onclick="openPlanning()"]').click();
   console.log('Acesso pela tela inicial OK.');
-  await page.getByText('▦ Todos os planejamentos',{exact:true}).waitFor();
+  await page.getByText('Todos os planejamentos',{exact:true}).waitFor();
   await page.evaluate(()=>{planVoltarTodos();openFolderPage('f1');});
   await page.locator('.plj-novo').first().click();
   await page.locator('#plj-overlay:not(.hidden)').waitFor();

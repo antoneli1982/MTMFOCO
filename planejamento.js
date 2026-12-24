@@ -7,8 +7,8 @@ function esc(v){
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
     .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
-function seg(v){ return (Math.round((v||0)*100)/100).toFixed(2); }
-function minu(v){ return ((v||0)/60).toFixed(2); }
+function seg(v){ return (Math.round((v||0)*100)/100).toFixed(2).replace('.',','); }
+function minu(v){ return ((v||0)/60).toFixed(2).replace('.',','); }
 function tempoMinSeg(v){
   var cs = Math.round(Math.abs(v) * 100);
   return (v < 0 ? '−' : '') + Math.floor(cs / 6000) + ' min '
@@ -34,7 +34,7 @@ function planSaturacaoTabela(sat){
   if(!sat) return '';
   function linha(nome, r){
     return '<tr><td>' + esc(nome) + '</td><td>'
-      + (r.percentual === null ? '—' : r.percentual.toFixed(1) + '%')
+      + (r.percentual === null ? '—' : r.percentual.toFixed(1).replace('.',',') + '%')
       + '</td><td>' + tempoMinSeg(r.carga) + '</td><td>' + tempoMinSeg(r.capacidade)
       + '</td><td>' + (r.saldo < 0 ? 'Sobrecarga ' : 'Folga ') + tempoMinSeg(Math.abs(r.saldo)) + '</td></tr>';
   }
@@ -272,8 +272,8 @@ function planRenderRecursos(){
     rowsEl.innerHTML = lista.map(function(r){
       return '<div class="plj-rec-row">'
         +   '<select class="plj-rec-tipo" onchange="planRecursoSetTipo(\'' + r.id + '\', this.value)">'
-        +     '<option value="operador"' + (r.tipo !== 'maquina' ? ' selected' : '') + '>🧍 Mão de obra</option>'
-        +     '<option value="maquina"' + (r.tipo === 'maquina' ? ' selected' : '') + '>🔧 Máquina</option>'
+        +     '<option value="operador"' + (r.tipo !== 'maquina' ? ' selected' : '') + '>Mão de obra</option>'
+        +     '<option value="maquina"' + (r.tipo === 'maquina' ? ' selected' : '') + '>Máquina</option>'
         +   '</select>'
         +   '<input class="plj-rec-nome" type="text" placeholder="Nome (opcional)" value="' + esc(r.label || '') + '" '
         +     'oninput="planRecursoSetLabel(\'' + r.id + '\', this.value)">'
@@ -281,7 +281,7 @@ function planRenderRecursos(){
         +     '<input type="number" min="0" max="100" step="1" value="' + esc(r.dedicacao != null ? r.dedicacao : 100) + '" '
         +       'oninput="planRecursoSetDedicacao(\'' + r.id + '\', this.value)"><span>%</span>'
         +   '</div>'
-        +   '<button class="plj-rec-del" onclick="planRecursoRemove(\'' + r.id + '\')" title="Remover">✕</button>'
+        +   '<button class="plj-rec-del" onclick="planRecursoRemove(\'' + r.id + '\')" title="Remover">' + icone('x') + '</button>'
         + '</div>';
     }).join('');
   }
@@ -306,16 +306,16 @@ function planRenderRecursosSum(){
     var ok = rec.tpEfetivo <= c.takt;
     cmpHtml = '<div class="plj-vered ' + (ok ? 'plj-vered-ok' : 'plj-vered-alerta') + '" style="margin-top:9px">'
       + (ok
-          ? '✅ Com estes recursos, o tempo efetivo (<b>' + seg(rec.tpEfetivo) + ' s</b>) atende ao Takt (' + seg(c.takt) + ' s).'
-          : '⚠️ Com estes recursos, o tempo efetivo (<b>' + seg(rec.tpEfetivo) + ' s</b>) excede o Takt (' + seg(c.takt) + ' s). Faltam recursos.')
+          ? 'Com estes recursos, o tempo efetivo (<b>' + seg(rec.tpEfetivo) + ' s</b>) atende ao Takt (' + seg(c.takt) + ' s).'
+          : 'Com estes recursos, o tempo efetivo (<b>' + seg(rec.tpEfetivo) + ' s</b>) excede o Takt (' + seg(c.takt) + ' s). Faltam recursos.')
       + '</div>';
   }
   el.innerHTML = '<div class="plj-kpis" style="margin-top:10px">'
-    + kpi('Fator de Recursos', rec.fator.toFixed(2) + '×', 'var(--purple)',
+    + kpi('Fator de recursos', rec.fator.toFixed(2).replace('.',',') + '×', '',
           rec.lista.length ? (rec.nMaquinas + ' máq. · ' + rec.nOperadores + ' m.o.') : 'padrão: 1 recurso a 100%')
-    + kpi('Tempo Efetivo', seg(rec.tpEfetivo) + ' s', 'var(--green)', minu(rec.tpEfetivo) + ' min')
-    + kpi('Mão de obra equivalente', rec.fatorMO.toFixed(2), 'var(--purple)', rec.nOperadores + ' pessoa(s) · soma das dedicações')
-    + kpi('Saturação da mão de obra', satMO === null ? '—' : satMO.toFixed(1) + '%',
+    + kpi('Tempo efetivo', seg(rec.tpEfetivo) + ' s', '', minu(rec.tpEfetivo) + ' min')
+    + kpi('Mão de obra equivalente', rec.fatorMO.toFixed(2).replace('.',','), '', rec.nOperadores + ' pessoa(s) · soma das dedicações')
+    + kpi('Saturação da mão de obra', satMO === null ? '—' : satMO.toFixed(1).replace('.',',') + '%',
           satMO === null ? 'var(--text3)' : satMO > 100 ? 'var(--red)' : 'var(--green)', 'conforme equipe alocada e dedicação')
     + '</div>' + cmpHtml
     + '<div class="plj-vered ' + (satMO !== null && satMO <= 100 ? 'plj-vered-ok' : 'plj-vered-alerta') + '" style="margin-top:9px">' + notaMO + '</div>'
@@ -394,10 +394,9 @@ function blocoExistentes(p){
       ? ' \u00b7 ' + x.nPar + ' paralela(s), fora do sequencial'
       : '';
     return '<div class="plj-item plj-item-frp" onclick="event.stopPropagation();planAbrirRelatorio(\'' + x.base + '\')">'
-      + '<span class="plj-ico">\uD83D\uDCC8</span>'
       + '<span class="plj-txt"><b>' + esc(x.label) + '</b>'
       +   '<em>' + x.itens.length + ' atividade(s) \u00b7 ' + seg(x.seq) + ' s sequencial' + extra + '</em></span>'
-      + '<span class="plj-go">\u2192</span></div>';
+      + icone('direita') + '</div>';
   });
   return '<div class="plj-hdr plj-hdr-frp">Planejamentos do Relat\u00f3rio Final <span>'
        + lista.length + '</span></div>'
@@ -420,12 +419,11 @@ function dbListaPlanejamentos(fid, pi, p){
       ? '<span class="plj-ops">' + c.ops + ' op.</span>'
       : '<span class="plj-ops plj-ops-off">sem takt</span>';
     return '<div class="plj-item" onclick="event.stopPropagation();planAbrir(\'' + fid + '\',' + pi + ',' + k + ')">'
-      + '<span class="plj-ico">\uD83D\uDCCA</span>'
       + '<span class="plj-txt"><b>' + esc(pl.name) + '</b>'
       +   '<em>' + (pl.sheets || []).length + ' atividade(s) \u00b7 '
       +   seg(c.tp) + ' s (' + minu(c.tp) + ' min)</em></span>'
       + badge
-      + '<span class="plj-go">\u2192</span></div>';
+      + icone('direita') + '</div>';
   });
 
   return '<div class="plj-box">'
@@ -436,7 +434,7 @@ function dbListaPlanejamentos(fid, pi, p){
         : '<div class="plj-vazio">Nenhum planejamento ainda.<br>'
           + '<small>Um planejamento soma as atividades para dar o tempo total do processo.</small></div>')
     + '<button class="plj-novo" onclick="event.stopPropagation();planNovo(\'' + fid + '\',' + pi + ')">'
-    + '\uFF0B Novo planejamento</button>'
+    + 'Novo planejamento</button>'
     + '</div>';
 }
 window.dbListaPlanejamentos = dbListaPlanejamentos;
@@ -498,38 +496,30 @@ function planRenderTodos(manterRolagem){
     var acao = x.tipo === 'independente' ? 'planAbrirIndependente(' + x.k + ')'
       : x.tipo === 'relatorio' ? 'planAbrirRelatorio(\'' + x.frp.base + '\')'
       : 'planAbrir(\'' + x.fid + '\',' + x.pi + ',' + x.k + ')';
-    var tipo = x.tipo === 'independente'
-      ? '<span style="background:var(--greenBg);color:var(--green);border:1px solid rgba(0,229,160,.35);padding:3px 8px;border-radius:7px;font-size:9px;font-weight:800">INDEPENDENTE</span>'
-      : x.tipo === 'relatorio'
-      ? '<span style="background:var(--orangeBg);color:var(--orange);border:1px solid rgba(255,149,0,.35);padding:3px 8px;border-radius:7px;font-size:9px;font-weight:800">RELATÓRIO FINAL</span>'
-      : '<span style="background:var(--accentBg);color:var(--accent);border:1px solid rgba(0,212,255,.3);padding:3px 8px;border-radius:7px;font-size:9px;font-weight:800">PROJETO</span>';
+    var tipo = x.tipo === 'independente' ? 'Independente' : x.tipo === 'relatorio' ? 'Relatório final' : 'Projeto';
     var busca = esc((x.pl.name || '') + ' ' + x.origem);
-    return '<div data-plan-todos-busca="' + busca + '" onclick="' + acao + '" '
-      + 'style="display:grid;grid-template-columns:minmax(190px,1.6fr) minmax(170px,1.5fr) 92px 105px 92px 34px;gap:10px;align-items:center;background:var(--surface3);border:1px solid var(--border);border-radius:10px;padding:11px 13px;cursor:pointer;margin-bottom:7px">'
-      + '<div><div style="font-size:12.5px;font-weight:800;color:var(--text)">' + esc(x.pl.name || 'Planejamento') + '</div>'
-      + '<div style="font-size:10px;color:var(--text3);margin-top:3px">Criado em ' + esc(x.pl.date || '—') + '</div></div>'
-      + '<div><div style="font-size:10.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.origem) + '</div>'
-      + '<div style="margin-top:4px">' + tipo + '</div></div>'
-      + '<div style="text-align:right"><b style="color:var(--purple);font-size:13px">' + (x.pl.sheets || []).length + '</b><div style="font-size:9px;color:var(--text3)">atividades</div></div>'
-      + '<div style="text-align:right"><b style="color:var(--green);font-size:13px">' + seg(c.tp) + ' s</b><div style="font-size:9px;color:var(--text3)">' + minu(c.tp) + ' min</div></div>'
-      + '<div style="text-align:right"><b style="color:var(--blue);font-size:13px">' + (c.takt > 0 ? c.ops : '—') + '</b><div style="font-size:9px;color:var(--text3)">' + (c.takt > 0 ? 'operadores' : 'sem takt') + '</div></div>'
-      + '<div style="color:var(--accent);font-size:16px;font-weight:800">→</div></div>';
+    return '<button type="button" class="plt-item" data-plan-todos-busca="' + busca + '" onclick="' + esc(acao) + '">'
+      + '<span class="plt-nome"><b>' + esc(x.pl.name || 'Planejamento') + '</b><small>Criado em ' + esc(x.pl.date || '—') + '</small></span>'
+      + '<span class="plt-origem">' + esc(x.origem) + '<small>' + tipo + '</small></span>'
+      + '<span class="plt-num">' + (x.pl.sheets || []).length + '<small>atividades</small></span>'
+      + '<span class="plt-num">' + seg(c.tp) + ' s<small>' + minu(c.tp) + ' min</small></span>'
+      + '<span class="plt-num">' + (c.takt > 0 ? c.ops : '—') + '<small>' + (c.takt > 0 ? 'operadores' : 'sem takt') + '</small></span>'
+      + icone('direita') + '</button>';
   }).join('');
-  host.innerHTML = '<div style="background:var(--surface2);border:1px solid var(--border2);border-radius:14px;padding:18px">'
-    + '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">'
-    + '<button onclick="planVoltarTodos()" style="background:var(--surface3);border:1px solid var(--border2);color:var(--text);padding:8px 13px;border-radius:8px;cursor:pointer;font-weight:700">← Empresas</button>'
-    + '<div><div style="font-size:18px;font-weight:800;color:var(--text)">▦ Todos os planejamentos</div><div style="font-size:10.5px;color:var(--text3)">Visão consolidada de todos os planejamentos realizados</div></div>'
-    + '<span style="flex:1"></span><button onclick="planNovoIndependente()" style="background:var(--greenBg);color:var(--green);border:1px solid var(--green);padding:9px 15px;border-radius:8px;font-weight:800;cursor:pointer">＋ Novo independente</button></div>'
-    + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;margin-bottom:14px">'
-    + kpi('Planejamentos', dados.length, 'var(--purple)', 'total realizado')
-    + kpi('Em projetos', vinculados, 'var(--accent)', 'vinculados')
-    + kpi('Independentes', independentes, 'var(--green)', 'fora dos projetos')
-    + kpi('Relatório Final', relatorios, 'var(--orange)', 'análises combinadas')
-    + kpi('Atividades', atividades, 'var(--orange)', 'soma dos vínculos') + '</div>'
-    + '<input type="search" oninput="planFiltrarTodos(this.value)" placeholder="🔎 Buscar planejamento, empresa ou projeto..." style="width:100%;box-sizing:border-box;background:var(--surface3);border:1px solid var(--border2);border-radius:9px;padding:11px 13px;color:var(--text);font-family:inherit;margin-bottom:12px">'
-    + '<div style="overflow-x:auto">' + (linhas
-        ? '<div style="min-width:740px">' + linhas + '</div>'
-        : '<div class="plj-vazio" style="padding:30px">Nenhum planejamento criado ainda.<br><small>Crie dentro de um projeto ou use “Novo independente”.</small></div>') + '</div>'
+  host.innerHTML = '<div class="plt">'
+    + '<div class="folha-caminho"><button type="button" onclick="planVoltarTodos()">Empresas</button> / Planejamentos</div>'
+    + '<div class="plt-topo"><h1>Todos os planejamentos</h1>'
+    + '<button type="button" class="btn btn-primary" onclick="planNovoIndependente()">Novo independente</button></div>'
+    + '<div class="plj-kpis">'
+    + kpi('Planejamentos', dados.length, '', 'total')
+    + kpi('Em projetos', vinculados, '', 'vinculados')
+    + kpi('Independentes', independentes, '', 'fora dos projetos')
+    + kpi('Relatório final', relatorios, '', 'análises combinadas')
+    + kpi('Atividades', atividades, '', 'soma dos vínculos') + '</div>'
+    + '<input type="search" class="plt-busca" oninput="planFiltrarTodos(this.value)" placeholder="Buscar planejamento, empresa ou projeto" aria-label="Buscar planejamento">'
+    + (linhas
+        ? '<div class="plt-lista">' + linhas + '</div>'
+        : '<div class="plj-vazio">Nenhum planejamento criado ainda.<br><small>Crie dentro de um projeto ou use “Novo independente”.</small></div>')
     + '</div>';
   if(!manterRolagem) host.scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -725,7 +715,7 @@ function planOpcoesFolhas(fid, pidx){
 function planBuscaHTML(){
   var pastas = planOpcoesPastas();
   var html = '<select id="plj-sel-pasta" class="plj-sel" onchange="planSelPasta(this.value)">'
-           +   '<option value="">\uD83C\uDFE2 Selecione a pasta...</option>'
+           +   '<option value="">Selecione a pasta</option>'
            +   pastas.map(function(p){
                  return '<option value="' + esc(p.fid) + '"' + (p.fid === buscaFid ? ' selected' : '') + '>'
                       + esc(p.nome) + '</option>';
@@ -736,7 +726,7 @@ function planBuscaHTML(){
   var projetos = temPasta ? planOpcoesProjetos(buscaFid) : [];
   html += '<select id="plj-sel-projeto" class="plj-sel" onchange="planSelProjeto(this.value)"'
         +   (temPasta ? '' : ' disabled') + '>'
-        +   '<option value="">\uD83D\uDCC1 Selecione o projeto...</option>'
+        +   '<option value="">Selecione o projeto</option>'
         +   projetos.map(function(p){
               return '<option value="' + p.pidx + '"' + (String(p.pidx) === String(buscaPidx) ? ' selected' : '') + '>'
                    + esc(p.nome) + '</option>';
@@ -747,7 +737,7 @@ function planBuscaHTML(){
   var folhas = temProjeto ? planOpcoesFolhas(buscaFid, buscaPidx) : [];
   html += '<select id="plj-sel-folha" class="plj-sel" onchange="planSelFolha(this.value)"'
         +   (temProjeto ? '' : ' disabled') + '>'
-        +   '<option value="">\u2795 Selecione a folha para adicionar...</option>'
+        +   '<option value="">Selecione a folha para adicionar</option>'
         +   folhas.map(function(f){
               return '<option value="' + esc(f.sid) + '">' + esc(f.nome) + '</option>';
             }).join('')
@@ -956,15 +946,15 @@ function planRenderResumo(){
              : 'var(--orange)';
 
   var html = ''
-    + kpi('Atividades',   c.itens.length,            'var(--purple)', '')
-    + kpi('Tempo Normal', seg(c.tn) + ' s',          'var(--text)',   minu(c.tn) + ' min')
-    + kpi('Total em produção', mtmFormatarDuracao(c.tp), 'var(--green)', seg(c.tp) + ' s · ' + minu(c.tp) + ' min')
-    + kpi('Takt Time',    c.takt > 0 ? seg(c.takt) + ' s' : '—', 'var(--accent)', '')
-    + kpi('Operadores',   c.takt > 0 ? c.ops : '—',  'var(--blue)',
-          c.takt > 0 ? 'calculado: ' + c.opsExato.toFixed(2) : 'informe o takt')
-    + kpi('Saturação global', c.saturacaoHeads ? c.saturacao.toFixed(1) + '%' : '—', corSat,
+    + kpi('Atividades',   c.itens.length,            '', '')
+    + kpi('Tempo normal', seg(c.tn) + ' s',          '',   minu(c.tn) + ' min')
+    + kpi('Total em produção', mtmFormatarDuracao(c.tp), '', seg(c.tp) + ' s · ' + minu(c.tp) + ' min')
+    + kpi('Takt',    c.takt > 0 ? seg(c.takt) + ' s' : '—', '', '')
+    + kpi('Operadores',   c.takt > 0 ? c.ops : '—',  '',
+          c.takt > 0 ? 'calculado: ' + c.opsExato.toFixed(2).replace('.',',') : 'informe o takt')
+    + kpi('Saturação global', c.saturacaoHeads ? c.saturacao.toFixed(1).replace('.',',') + '%' : '—', corSat,
           c.saturacaoHeads ? 'folga ' + tempoMinSeg(c.folga) : '')
-    + kpi('Saturação por head', c.saturacaoHeads ? c.saturacao.toFixed(1) + '%' : '—', corSat,
+    + kpi('Saturação por head', c.saturacaoHeads ? c.saturacao.toFixed(1).replace('.',',') + '%' : '—', corSat,
           c.saturacaoHeads ? 'carga ' + tempoMinSeg(c.tp/c.ops) + '<br>folga ' + tempoMinSeg(c.folga/c.ops) : '');
 
   el.innerHTML = '<div class="plj-kpis">' + html + '</div>' + planVeredito(c)
@@ -974,7 +964,7 @@ function planRenderResumo(){
 window.planRenderResumo = planRenderResumo;
 
 function kpi(rot, val, cor, sub){
-  return '<div class="plj-kpi"><div class="plj-kpi-v" style="color:' + cor + '">' + val + '</div>'
+  return '<div class="plj-kpi"><div class="plj-kpi-v"' + (cor ? ' style="color:' + cor + '"' : '') + '>' + val + '</div>'
        + '<div class="plj-kpi-r">' + rot + '</div>'
        + (sub ? '<div class="plj-kpi-s">' + sub + '</div>' : '') + '</div>';
 }
@@ -992,8 +982,8 @@ function planVeredito(c){
     cls = 'ok';
   } else {
     txt = 'O tempo total excede o takt. São necessários <b>' + c.ops + ' operadores</b> '
-        + '(' + c.opsExato.toFixed(2) + ' pelo cálculo). '
-        + 'Saturação média de <b>' + c.saturacao.toFixed(1) + '%</b>'
+        + '(' + c.opsExato.toFixed(2).replace('.',',') + ' pelo cálculo). '
+        + 'Saturação média de <b>' + c.saturacao.toFixed(1).replace('.',',') + '%</b>'
         + (c.folga >= 0 ? ', com folga de ' + tempoMinSeg(c.folga) + ' no conjunto.' : '.');
     cls = c.saturacao > 100 ? 'alerta' : 'ok';
   }
@@ -1019,12 +1009,12 @@ function planRender(){
   if(tit) tit.textContent = a.pl.name;
   var sub = document.getElementById('plj-sub');
   if(sub) sub.textContent = a.independente
-    ? '◈ Planejamento independente · sem vínculo obrigatório com projeto'
-    : '🏢 ' + a.f.name + '  ›  📁 ' + a.p.name;
+    ? 'Planejamento independente, sem vínculo obrigatório com projeto'
+    : a.f.name + ' / ' + a.p.name;
 
   var html = ''
     + '<div class="plj-secao">'
-    +   '<label class="plj-lbl">Takt Time do processo (segundos)</label>'
+    +   '<label class="plj-lbl">Takt do processo (segundos)</label>'
     +   '<input class="plj-takt" type="number" step="0.1" min="0" placeholder="ex.: 60" '
     +     'value="' + esc(a.pl.takt || '') + '" oninput="planSetTakt(this.value)">'
     +   '<small class="plj-hint">É o ritmo exigido pela demanda. Com ele o sistema calcula '
@@ -1032,13 +1022,13 @@ function planRender(){
     + '</div>'
     + '<div id="plj-resumo"></div>'
     + '<div class="plj-secao">'
-    +   '<div class="plj-secao-hdr"><span>🔧 Recursos alocados (máquina / mão de obra)</span></div>'
+    +   '<div class="plj-secao-hdr"><span>Recursos alocados</span></div>'
     +   '<small class="plj-hint" style="display:block;margin-bottom:9px">Insira máquina, mão de obra ou os dois, '
     +     'cada um com sua dedicação. O cálculo parte de 1 recurso a 100%; conforme mais recursos entram, '
     +     'o tempo do processo reduz proporcionalmente.</small>'
     +   '<div class="plj-rec-add">'
-    +     '<button class="plj-rec-btn maq" onclick="planRecursoAdd(\'maquina\')">🔧 + Máquina</button>'
-    +     '<button class="plj-rec-btn" onclick="planRecursoAdd(\'operador\')">🧍 + Mão de obra</button>'
+    +     '<button class="plj-rec-btn maq" onclick="planRecursoAdd(\'maquina\')">Adicionar máquina</button>'
+    +     '<button class="plj-rec-btn" onclick="planRecursoAdd(\'operador\')">Adicionar mão de obra</button>'
     +   '</div>'
     +   '<div id="plj-recursos-rows"></div>'
     +   '<div id="plj-recursos-sum"></div>'
@@ -1076,7 +1066,7 @@ function planRender(){
         var deFora = proprias.indexOf(sh.id) === -1;
         var o = idx[sh.id];
         var origem = deFora
-          ? '<span class="plj-fora">\uD83C\uDFE2 ' + esc(o ? (o.empresa + ' \u203A ' + o.projeto) : 'outro projeto') + '</span>'
+          ? '<span class="plj-fora">' + esc(o ? (o.empresa + ' \u203A ' + o.projeto) : 'outro projeto') + '</span>'
           : '';
         html += '<tr class="on">'
           + '<td class="plj-num">' + (i + 1) + '</td>'
@@ -1088,11 +1078,11 @@ function planRender(){
           + '<td class="num" id="plj-tot-' + sh.id + '">' + (m ? seg(tps * qtd) : '—') + '</td>'
           + '<td class="plj-ord">'
           +   '<button class="plj-ord-btn" onclick="planSheetMoveUp(\'' + sh.id + '\')" '
-          +     (i === 0 ? 'disabled' : '') + ' title="Subir">\u2191</button>'
+          +     (i === 0 ? 'disabled' : '') + ' title="Subir">' + icone('cima') + '</button>'
           +   '<button class="plj-ord-btn" onclick="planSheetMoveDown(\'' + sh.id + '\')" '
-          +     (i === selecionadas.length - 1 ? 'disabled' : '') + ' title="Descer">\u2193</button>'
+          +     (i === selecionadas.length - 1 ? 'disabled' : '') + ' title="Descer">' + icone('baixo') + '</button>'
           +   '<button class="plj-ord-btn plj-ord-del" onclick="planSheetRemove(\'' + sh.id + '\')" '
-          +     'title="Remover do planejamento">\u2715</button>'
+          +     'title="Remover do planejamento">' + icone('x') + '</button>'
           + '</td>'
           + '</tr>';
       });
@@ -1108,7 +1098,7 @@ function planRender(){
         var deFora = proprias.indexOf(sh.id) === -1;
         var o = idx[sh.id];
         var origem = deFora
-          ? '<span class="plj-fora">\uD83C\uDFE2 ' + esc(o ? (o.empresa + ' \u203A ' + o.projeto) : 'outro projeto') + '</span>'
+          ? '<span class="plj-fora">' + esc(o ? (o.empresa + ' \u203A ' + o.projeto) : 'outro projeto') + '</span>'
           : '';
         html += '<tr onclick="planToggleFolha(\'' + sh.id + '\')">'
           + '<td style="width:34px"><span class="plj-check"></span></td>'
