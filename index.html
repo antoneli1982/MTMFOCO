@@ -11757,24 +11757,12 @@ function buildYamazumiSection(allMetrics){
   allMetrics.forEach(function(x, i){
     var ts  = x.stdSec || 0;
     var bx  = padL + i * (barW + gap);
-    // Decompõe VA/NNVA/NVA se disponível
-    var va=0, nnva=0, nva=0;
-    var hasDecomp = false;
-    if(x.m && x.m.totalSec > 0){
-      // Tenta pegar decomposição da folha
-      try{
-        var rows = x.sheet.rows || [];
-        rows.forEach(function(r){
-          var ag = (r.agrega||'').toUpperCase();
-          var t  = parseFloat(r.tsec)||0;
-          if(ag==='VA') va+=t;
-          else if(ag==='NNVA') nnva+=t;
-          else nva+=t;
-        });
-        va*=(1+x.allowUsed/100); nnva*=(1+x.allowUsed/100); nva*=(1+x.allowUsed/100);
-        hasDecomp = (va+nnva+nva)>0;
-      }catch(e){}
-    }
+    // Divide o tempo padrão pela classificação "Agrega" da folha
+    // (computeSheetMetrics: Sim, Necessário, Não e sem classificação)
+    var m = x.m || {};
+    var somaTmu = (m.va||0) + (m.nnva||0) + (m.nva||0) + (m.unc||0);
+    var hasDecomp = somaTmu > 0;
+    var parte = function(tmu){ return hasDecomp ? ts * (tmu||0) / somaTmu : 0; };
 
     var pct = taktRef > 0 ? (ts / taktRef * 100).toFixed(1).replace('.',',') : '—';
     var corBorda = ts > taktRef ? 'var(--red)' : ts >= taktRef * 0.9 ? 'var(--orange)' : 'var(--green)';
@@ -11784,16 +11772,14 @@ function buildYamazumiSection(allMetrics){
     var barY = padT + chartH - barH;
 
     if(hasDecomp && ts > 0){
-      // Empilhado: VA (verde), NNVA (laranja), NVA (vermelho)
-      var hVA   = (va   / yMax) * chartH;
-      var hNNVA = (nnva / yMax) * chartH;
-      var hNVA  = (nva  / yMax) * chartH;
-      var yNVA  = padT + chartH - hVA - hNNVA - hNVA;
-      if(hNVA > 0) svg += '<rect x="' + bx + '" y="' + yNVA + '" width="' + barW + '" height="' + hNVA + '" style="fill:var(--nva-a)" rx="2"/>';
-      var yNNVA = yNVA + hNVA;
-      if(hNNVA>0) svg += '<rect x="' + bx + '" y="' + yNNVA + '" width="' + barW + '" height="' + hNNVA + '" style="fill:var(--nnva)" rx="2"/>';
-      var yVA   = yNNVA + hNNVA;
-      if(hVA  >0) svg += '<rect x="' + bx + '" y="' + yVA + '" width="' + barW + '" height="' + hVA + '" style="fill:var(--va)" rx="2"/>';
+      // Empilhado de baixo para cima
+      var yBase = padT + chartH;
+      [[m.va,'--va'],[m.nnva,'--nnva'],[m.nva,'--nva-a'],[m.unc,'--sem-classe']].forEach(function(f){
+        var h = parte(f[0]) / yMax * chartH;
+        if(!(h > 0)) return;
+        yBase -= h;
+        svg += '<rect x="' + bx + '" y="' + yBase + '" width="' + barW + '" height="' + h + '" style="fill:var(' + f[1] + ')"/>';
+      });
     } else {
       svg += '<rect x="' + bx + '" y="' + barY + '" width="' + barW + '" height="' + barH + '" fill="' + corBorda + '" rx="3" opacity="0.85"/>';
     }
@@ -11820,9 +11806,10 @@ function buildYamazumiSection(allMetrics){
 
   // Legenda
   var legenda = '<div class="legenda">'
-    + '<span><i class="amostra" style="background:var(--va)"></i>VA</span>'
-    + '<span><i class="amostra" style="background:var(--nnva)"></i>NNVA</span>'
-    + '<span><i class="amostra" style="background:var(--nva-a)"></i>NVA</span>'
+    + '<span><i class="amostra" style="background:var(--va)"></i>VA (agrega)</span>'
+    + '<span><i class="amostra" style="background:var(--nnva)"></i>NNVA (necessário)</span>'
+    + '<span><i class="amostra" style="background:var(--nva-a)"></i>NVA (não agrega)</span>'
+    + (allMetrics.some(function(x){ return x.m && x.m.unc > 0; }) ? '<span><i class="amostra" style="background:var(--sem-classe)"></i>Sem classificação</span>' : '')
     + '<span>— — Takt</span>'
     + '</div>';
 
@@ -12774,6 +12761,10 @@ function prepararPrintRelatorio(){
     span.style.background = 'transparent';
     if(inp.parentNode) inp.parentNode.replaceChild(span, inp);
   });
+
+  // A cópia fica na página depois de imprimir. Sem ids, os cálculos da tela
+  // (getElementById) continuam atualizando o relatório aberto, e não a cópia.
+  clone.querySelectorAll('[id]').forEach(function(el){ el.removeAttribute('id'); });
 
   box.innerHTML = '<div class="rep-print" data-theme="light">' + clone.innerHTML + '</div>';
 }
