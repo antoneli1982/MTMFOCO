@@ -1091,7 +1091,7 @@ window.FIREBASE_CONFIG = {
 
 <!-- MTM BLUEPRINT DESIGN SYSTEM — aplicado a partir do anexo visual -->
 
-<link rel="stylesheet" href="planejamento.css?v=4">
+<link rel="stylesheet" href="planejamento.css?v=5">
 <style id="mtm-full-text">
 textarea.mtm-autogrow{display:block;width:100%;box-sizing:border-box;min-height:36px;max-height:none!important;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;overflow:hidden;font-family:inherit;}
 table.mtm th:nth-child(3),table.mtm td:nth-child(3){min-width:132px;}
@@ -2577,7 +2577,7 @@ color:var(--text3);margin-bottom:5px}
 
 }
 </style>
-<link rel="stylesheet" href="mtm-design.css?v=3">
+<link rel="stylesheet" href="mtm-design.css?v=4">
 </head>
 <body>
 <!-- Ícones do menu e da folha (traço único, 24x24). Uso: <svg class="icone"><use href="#i-nome"/></svg> -->
@@ -3011,6 +3011,12 @@ color:var(--text3);margin-bottom:5px}
     <input type="file" id="folha-xlsx-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="importarFolhaExcelHandle(this)">
     <div class="nav-grupo">Aparência</div>
     <button type="button" class="nav-item" onclick="toggleTheme()" id="btn-tema" aria-pressed="false"><svg class="icone" aria-hidden="true"><use href="#i-lua"/></svg><span class="btn-lbl">Tema escuro</span></button>
+    <div class="nav-escala" role="group" aria-labelledby="escala-rot">
+      <span id="escala-rot">Tamanho</span>
+      <button type="button" id="escala-menos" aria-label="Reduzir a tela" title="Reduzir">−</button>
+      <button type="button" id="escala-valor" title="Ajustar à tela automaticamente">Auto</button>
+      <button type="button" id="escala-mais" aria-label="Expandir a tela" title="Expandir">+</button>
+    </div>
     <!-- FB-MTM · slot do usuário Firebase -->
     <div class="fb-user-slot" id="fb-user-slot"></div>
   </nav>
@@ -4760,6 +4766,8 @@ function renderRow(sid,rid,focus=false){
   }
   function positionCodes(){
     if(!codeInp.isConnected)return closeCodes();
+    // A lista é posicionada em pixels da tela: anula a escala herdada da folha
+    acList.style.zoom=1/(codeInp.currentCSSZoom||1);
     const r=codeInp.getBoundingClientRect(),w=Math.min(540,innerWidth-20);
     const down=innerHeight-r.bottom-10,up=r.top-10;
     const above=down<240&&up>down;
@@ -17222,9 +17230,12 @@ function balEsc(s){
 (function(){
   var button=document.getElementById('mtm-menu-toggle');
   var desktop=window.matchMedia('(min-width:781px)');
-  var collapsed=false;
-  try{collapsed=localStorage.getItem('mtm-menu-collapsed')==='1';}catch(e){}
+  // Sem escolha da pessoa, o menu se recolhe sozinho em telas estreitas
+  var estreita=window.matchMedia('(max-width:1024px)');
+  var escolha=null;
+  try{escolha=localStorage.getItem('mtm-menu-collapsed');}catch(e){}
   function renderMenu(){
+    var collapsed=escolha===null ? estreita.matches : escolha==='1';
     var hidden=desktop.matches && collapsed;
     var aberto=desktop.matches ? !collapsed : document.body.classList.contains('mtm-menu-aberto');
     document.body.classList.toggle('mtm-menu-collapsed',hidden);
@@ -17237,8 +17248,8 @@ function balEsc(s){
     if(!desktop.matches){
       document.body.classList.toggle('mtm-menu-aberto');
     } else {
-      collapsed=!collapsed;
-      try{localStorage.setItem('mtm-menu-collapsed',collapsed?'1':'0');}catch(e){}
+      escolha=document.body.classList.contains('mtm-menu-collapsed')?'0':'1';
+      try{localStorage.setItem('mtm-menu-collapsed',escolha);}catch(e){}
     }
     renderMenu();
   });
@@ -17251,6 +17262,7 @@ function balEsc(s){
   });
   if(desktop.addEventListener) desktop.addEventListener('change',renderMenu);
   else desktop.addListener(renderMenu);
+  if(estreita.addEventListener) estreita.addEventListener('change',renderMenu);
   renderMenu();
 
   // Marca no menu a tela em que a pessoa está
@@ -17264,6 +17276,46 @@ function balEsc(s){
   var lista=document.getElementById('db-proj-list');
   if(lista) new MutationObserver(marcarTela).observe(lista,{childList:true});
   marcarTela();
+})();
+
+// Tamanho da tela: automático conforme o espaço, ou escolhido em − e +.
+// A escolha fica salva neste aparelho e não altera a impressão.
+(function(){
+  var MIN=0.7, MAX=1.5, raiz=document.documentElement, manual=null, atual=1;
+  var menos=document.getElementById('escala-menos'), mais=document.getElementById('escala-mais'), valor=document.getElementById('escala-valor');
+  try{ manual=parseFloat(localStorage.getItem('mtm-escala'))||null; }catch(e){}
+  function automatica(){
+    if(window.innerWidth<=780) return 1; // no celular a folha já vira blocos
+    var livre=raiz.clientWidth-parseFloat(getComputedStyle(document.body).paddingLeft);
+    if(livre<1132) return Math.max(0.8,livre/1132);
+    if(livre>1500) return Math.min(1.3,livre/1500);
+    return 1;
+  }
+  function aplicar(){
+    atual=manual||automatica();
+    raiz.style.setProperty('--escala',atual.toFixed(3));
+    var pct=Math.round(atual*100)+'%';
+    valor.textContent=manual?pct:'Auto';
+    valor.setAttribute('aria-label',manual?'Tamanho '+pct+'. Voltar ao ajuste automático':'Ajuste automático, '+pct);
+    menos.disabled=atual<=MIN+.001; mais.disabled=atual>=MAX-.001;
+    if(typeof activeId!=='undefined'&&activeId) agendarRegua(activeId);
+  }
+  function mudar(passo){
+    var alvo=passo>0?Math.floor(atual*10+.001)+1:Math.ceil(atual*10-.001)-1;
+    manual=Math.min(MAX,Math.max(MIN,alvo/10));
+    try{ localStorage.setItem('mtm-escala',manual); }catch(e){}
+    aplicar();
+  }
+  menos.addEventListener('click',function(){ mudar(-1); });
+  mais.addEventListener('click',function(){ mudar(1); });
+  valor.addEventListener('click',function(){
+    manual=null;
+    try{ localStorage.removeItem('mtm-escala'); }catch(e){}
+    aplicar();
+  });
+  window.addEventListener('resize',aplicar);
+  document.getElementById('mtm-menu-toggle').addEventListener('click',aplicar);
+  aplicar();
 })();
 </script>
 

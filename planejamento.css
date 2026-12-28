@@ -219,7 +219,6 @@ color:var(--text);flex:1; }
 .plj-tab-wrap .plj-tab td:not(:first-child),.plj-tab td.num,.plj-kpi-v{font-variant-numeric:tabular-nums}
 
 /* ── lista de todos os planejamentos ── */
-.plt{max-width:1200px}
 .plt-topo{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:4px 0 20px}
 .plt-topo h1{margin:0;font-size:32px;line-height:40px;font-weight:500}
 .plt .plj-kpis{background:var(--surface);border-radius:8px;padding:16px 24px;margin-bottom:16px}

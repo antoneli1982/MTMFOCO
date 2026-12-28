@@ -195,6 +195,17 @@ button,input,select,textarea{font-family:inherit}
 .nav-item[aria-current]{background:rgba(var(--accent-rgb),.13);color:var(--text);font-weight:500}
 .nav-grupo{padding:20px 10px 6px;color:var(--text3);font-size:13px}
 .fb-user-slot:empty{display:none}
+.nav-escala{display:flex;align-items:center;gap:2px;min-height:36px;padding:0 0 0 10px;color:var(--text2);font-size:14px}
+.nav-escala span{flex:1}
+.nav-escala button{
+  min-width:32px;height:32px;padding:0 6px;border:0;border-radius:var(--radius-sm);
+  background:none;color:var(--text2);font-size:14px;font-variant-numeric:tabular-nums;cursor:pointer;
+}
+#escala-valor{min-width:52px}
+#escala-menos,#escala-mais{font-size:18px}
+.nav-escala button:hover:not(:disabled){background:rgba(var(--accent-rgb),.08);color:var(--text)}
+.nav-escala button:disabled{opacity:.35;cursor:default}
+@media screen{#sheets-container,.db-body{zoom:var(--escala,1)}}
 #mtm-menu-toggle{
   display:flex;align-items:center;justify-content:center;gap:8px;
   position:fixed;z-index:291;width:40px;height:40px;padding:0;
@@ -225,6 +236,8 @@ button,input,select,textarea{font-family:inherit}
     display:block;max-height:calc(100dvh - 56px);padding-bottom:16px;overflow-y:auto;
   }
   .nav-item{min-height:44px;font-size:16px}
+  .nav-escala{min-height:44px;font-size:16px}
+  .nav-escala button{min-width:44px;height:44px;font-size:16px}
   #mtm-menu-toggle{top:8px;right:8px}
   #dashboard{top:56px}
 }
@@ -236,7 +249,7 @@ body.home-clean #sheets-container,
 body.home-clean .float-nav,
 body.home-clean #bal-overlay,
 body.home-clean .so-editor{display:none!important}
-.db-body{max-width:1160px;padding:28px 32px 40px 20px;margin:0}
+.db-body{max-width:none;padding:28px 32px 40px 20px;margin:0}
 .db-list-title{font-size:32px;line-height:38px;font-weight:500;letter-spacing:-.01em}
 .db-list-badge{color:var(--text3);font-size:14px}
 .db-companies-grid{gap:16px!important}
@@ -282,7 +295,7 @@ body.home-clean .so-editor{display:none!important}
 .tab-add:hover{text-decoration:underline;text-underline-offset:4px}
 
 /* ── 6. Folha de processo ─────────────────────────────────────────────────── */
-.folha-content{display:none;max-width:1480px;padding:16px 32px 48px 20px}
+.folha-content{display:none;padding:16px calc(32px / var(--escala,1)) 48px 20px}
 .folha-content.active{display:block}
 .folha-caminho{min-height:20px;margin-bottom:8px;color:var(--text3)}
 .folha-caminho button{padding:0;border:0;background:none;color:var(--text2);font-size:14px;cursor:pointer}
@@ -467,8 +480,22 @@ kbd{padding:1px 6px;border:1px solid var(--border2);border-radius:var(--radius-x
 .float-btn:hover{background:var(--surface3);color:var(--text)}
 
 /* ── 7. Celular ───────────────────────────────────────────────────────────── */
-@media(max-width:1300px) and (min-width:781px){
-  table.mtm{min-width:1080px}
+/* Sem espaço para as colunas cheias, elas se estreitam em vez de sair da tela */
+@media screen and (min-width:781px){
+  .table-wrapper{container-type:inline-size}
+  @container (max-width:1079px){
+    table.mtm{min-width:880px}
+    table.mtm th:nth-child(1){width:44px!important}
+    table.mtm th:nth-child(2){min-width:180px!important}
+    table.mtm th:nth-child(3){width:136px!important}
+    table.mtm th:nth-child(4){width:108px!important}
+    table.mtm th:nth-child(5){width:64px!important}
+    table.mtm th:nth-child(6),table.mtm th:nth-child(7){width:52px!important}
+    table.mtm th:nth-child(8),table.mtm th:nth-child(9){width:80px!important}
+    table.mtm th:nth-child(10){width:100px!important}
+    table.mtm th:nth-child(1),table.mtm td.col-n{padding-left:12px}
+    table.mtm td{padding-left:3px;padding-right:3px}
+  }
 }
 @media(max-width:1100px) and (min-width:781px){
   .header-card{grid-template-columns:repeat(2,minmax(0,1fr))}
