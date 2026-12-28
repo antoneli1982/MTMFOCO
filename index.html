@@ -932,6 +932,7 @@ body{
     display:table;width:100%;border-collapse:collapse;
     border:1px solid #000;margin-bottom:6pt;font-size:8.5pt;
   }
+  .pa-ident{table-layout:fixed}
   .pa-info-row{display:table-row}
   .pa-info-cell{
     display:table-cell;border:1px solid #888;padding:3pt 5pt;
@@ -2576,7 +2577,7 @@ color:var(--text3);margin-bottom:5px}
 
 }
 </style>
-<link rel="stylesheet" href="mtm-design.css?v=2">
+<link rel="stylesheet" href="mtm-design.css?v=3">
 </head>
 <body>
 <!-- Ícones do menu e da folha (traço único, 24x24). Uso: <svg class="icone"><use href="#i-nome"/></svg> -->
@@ -4261,9 +4262,18 @@ function renderContent(id){
         <input class="f-input" placeholder="IH.PWC.XX" data-key="codigo" value="${esc(h.codigo||'')}">
       </label>
       <label class="f-group">
-        <span class="f-label">Data</span>
+        <span class="f-label">Data de realização</span>
         <input class="f-input" type="date" data-key="data" value="${esc(h.data||'')}">
       </label>
+      <label class="f-group">
+        <span class="f-label">Engenheiro responsável</span>
+        <input class="f-input" placeholder="Nome do engenheiro" data-key="eng" value="${esc(h.eng||'')}">
+      </label>
+      <div class="f-group">
+        <label class="f-label" for="tipo-sel-${id}">Tipo da análise</label>
+        <select id="tipo-sel-${id}" class="f-input" onchange="escolherTipoAnalise('${id}',this)">${opcoesTipoAnalise(tipoAnaliseDe(h))}</select>
+        <input id="tipo-analise-${id}" class="f-input" placeholder="Ex.: por gaveta" aria-label="Outro tipo de análise" data-key="tipoAnalise" value="${esc(h.tipoAnalise||'')}"${h.tipoAnalise&&!tipoAnaliseNaLista(h.tipoAnalise)?'':' hidden'}>
+      </div>
       <label class="f-group">
         <span class="f-label">Início do ciclo</span>
         <input class="f-input" data-key="inicio" value="${esc(h.inicio||'')}">
@@ -4275,10 +4285,6 @@ function renderContent(id){
       <label class="f-group">
         <span class="f-label">Planta ou área</span>
         <input class="f-input" data-key="planta" value="${esc(h.planta||'')}">
-      </label>
-      <label class="f-group">
-        <span class="f-label">Engenheiro especialista</span>
-        <input class="f-input" data-key="eng" value="${esc(h.eng||'')}">
       </label>
       <label class="f-group">
         <span class="f-label">Operador ou posto</span>
@@ -4536,11 +4542,12 @@ function renderContent(id){
       s.header[inp.dataset.key]=inp.value;
       if(inp.dataset.key==='pcsCicloUnit'){
         div.querySelector('[data-cycle-label]').textContent = (inp.value==='conj'?'Conjunto':inp.value)+' por ciclo';
+        if(!s.header.tipoAnalise) document.getElementById('tipo-sel-'+id).value=tipoAnaliseDe(s.header);
       }
       updateTotals(id);
       saveSheets();
       if(inp.dataset.key==='demand' && typeof syncDemandDisplay==='function') syncDemandDisplay(id, inp.value);
-      // Engº Especialista e Data: propagar para todas as outras folhas do escopo.
+      // Engenheiro responsável e Data: propagar para todas as outras folhas do escopo.
       // Cada folha pode ser editada individualmente depois.
       if(inp.dataset.key === 'eng' || inp.dataset.key === 'data'){
         const _key = inp.dataset.key;
@@ -4938,6 +4945,57 @@ function mtmFormatarDuracao(segundos){
   return dois(horas) + ':' + dois(minutos) + ':' + dois(segundosInteiros) + ',' + (decimos % 10);
 }
 
+// ── Identificação da análise: responsável, data de realização e tipo ──
+// h.tipoAnalise guarda o texto pronto ("Por caixa"). O que não está na lista
+// foi escrito pela pessoa na opção "Outro".
+const TIPOS_ANALISE=[
+  ['Embalagem',['Por caixa','Por caixa KLT','Por caixa EKLT','Por caixa de papelão','Por contentor (GLT)','Por embalagem','Por embalagem vazia','Por pacote','Por fardo','Por saco','Por big bag','Por bobina','Por tambor','Por bandeja']],
+  ['Peça e produto',['Por peça','Por unidade','Por conjunto','Por kit','Por componente','Por part number (SKU)','Por produto acabado','Por lote','Por amostra']],
+  ['Movimentação e armazenagem',['Por pallet','Por camada do pallet','Por rack','Por berço','Por gaiola','Por carrinho','Por rebocador (comboio)','Por empilhadeira','Por posição de estoque','Por movimentação']],
+  ['Transporte',['Por carreta','Por bitrem','Por rodotrem','Por truck','Por toco','Por VUC','Por van','Por contêiner','Por vagão','Por carga','Por descarga','Por viagem','Por rota','Por doca']],
+  ['Pedido e documento',['Por pedido','Por linha de pedido','Por item separado (picking)','Por entrega','Por nota fiscal','Por ordem de produção','Por etiqueta']],
+  ['Processo e posto',['Por ciclo','Por operação','Por atividade','Por movimento','Por processo completo','Por operador','Por posto de trabalho','Por máquina','Por linha de produção','Por célula','Por setup','Por inspeção']],
+  ['Período',['Por hora','Por turno','Por dia','Por semana','Por mês']],
+  ['Medida',['Por quilograma','Por tonelada','Por litro','Por metro linear','Por metro quadrado','Por metro cúbico']]
+];
+function dataBR(v){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');
+  return m?m[3]+'/'+m[2]+'/'+m[1]:String(v||'');
+}
+// Folhas antigas não têm tipoAnalise: a unidade por ciclo escolhida nelas
+// (carreta, bitrem, caixas...) já dizia do que era a análise.
+const TIPO_POR_UNIDADE={
+  'unidade':'Por unidade','un':'Por unidade','pç':'Por peça','conj':'Por conjunto','carreta':'Por carreta','bitrem':'Por bitrem',
+  'truck':'Por truck','cx':'Por caixa','pal':'Por pallet','bob':'Por bobina','pct':'Por pacote','fd':'Por fardo','rack':'Por rack',
+  'brc':'Por berço','kg':'Por quilograma','tl':'Por tonelada','L':'Por litro','m':'Por metro linear','m²':'Por metro quadrado','m³':'Por metro cúbico'
+};
+function tipoAnaliseDe(h){
+  return String((h&&h.tipoAnalise)||'').trim() || TIPO_POR_UNIDADE[h&&h.pcsCicloUnit] || '';
+}
+function tipoAnaliseNaLista(v){
+  return TIPOS_ANALISE.some(g=>g[1].includes(v));
+}
+function opcoesTipoAnalise(v){
+  const op=(valor,rotulo,sel)=>`<option value="${esc(valor)}"${sel?' selected':''}>${esc(rotulo)}</option>`;
+  return op('','Escolha o tipo',!v)
+    + TIPOS_ANALISE.map(([g,l])=>`<optgroup label="${esc(g)}">${l.map(x=>op(x,x,x===v)).join('')}</optgroup>`).join('')
+    + op('outro','Outro (escrever)',!!v&&!tipoAnaliseNaLista(v));
+}
+function escolherTipoAnalise(sid,sel){
+  const campo=document.getElementById('tipo-analise-'+sid), outro=sel.value==='outro';
+  campo.hidden=!outro;
+  campo.value=outro?'':sel.value;
+  campo.dispatchEvent(new Event('input',{bubbles:true}));
+  if(outro) campo.focus();
+}
+// Abre o formulário já no campo que falta preencher
+function preencherDado(sid,key){
+  if(document.getElementById('form-'+sid).hidden) alternarDados(sid);
+  const campo=key==='tipoAnalise'?document.getElementById('tipo-sel-'+sid)
+    :document.querySelector('#form-'+sid+' [data-key="'+key+'"]');
+  if(campo){ campo.focus({preventScroll:true}); campo.scrollIntoView({block:'center'}); }
+}
+
 function updateTotals(sid){
   const s=get(sid);
   if(!s) return;
@@ -5071,12 +5129,13 @@ function renderDados(sid){
     empresa?(f?`<button type="button" onclick="abrirEmpresaAtual()">${esc(empresa)}</button>`:esc(empresa)):'',
     projeto?esc(projeto):''
   ].filter(Boolean).join(' / ');
-  const data=/^\d{4}-\d{2}-\d{2}$/.test(h.data||'')?h.data.split('-').reverse().join('/'):h.data;
-  const itens=[['Processo',h.processo],['Código',h.codigo],['Data',data],['Posto',h.operator],['Engenheiro',h.eng],['Planta',h.planta],['Demanda',h.demand]]
+  // Responsável, data e tipo aparecem sempre; os demais, só quando preenchidos.
+  const fixos=[['eng','Engenheiro responsável',h.eng],['data','Data de realização',dataBR(h.data)],['tipoAnalise','Tipo da análise',tipoAnaliseDe(h)]];
+  const itens=[['Processo',h.processo],['Código',h.codigo],['Posto',h.operator],['Planta',h.planta],['Demanda',h.demand]]
     .filter(x=>x[1]);
-  el.innerHTML=itens.length
-    ? itens.map(([r,v])=>`<div><dt>${r}</dt><dd>${esc(v)}</dd></div>`).join('')
-    : '<div><dt>Processo, posto e demanda ainda não preenchidos</dt></div>';
+  el.innerHTML=fixos.map(([k,r,v])=>`<div><dt>${r}</dt><dd>${v&&String(v).trim()?esc(v)
+      :`<button type="button" class="dado-vazio" onclick="preencherDado('${sid}','${k}')" aria-label="Preencher ${r.toLowerCase()}">Preencher</button>`}</dd></div>`).join('')
+    + itens.map(([r,v])=>`<div><dt>${r}</dt><dd>${esc(v)}</dd></div>`).join('');
 }
 function abrirEmpresaAtual(){
   const fid=activeProjectCtx&&activeProjectCtx.folderId;
@@ -6001,6 +6060,14 @@ function prepararPrint(folhasPlanejamento){
 
     // ═══ CABEÇALHO DA FOLHA — info do processo ═══
     html += '<div class="pa-h2">Informações do Processo</div>';
+    // Responsável, data e tipo em bloco próprio, sempre impressos
+    html += '<div class="pa-info pa-ident">';
+    html +=   '<div class="pa-info-row">';
+    html +=     '<div class="pa-info-cell"><div class="lbl">Engenheiro responsável</div><div class="val">'+esc(h.eng||'—')+'</div></div>';
+    html +=     '<div class="pa-info-cell"><div class="lbl">Data de realização</div><div class="val">'+esc(dataBR(h.data)||'—')+'</div></div>';
+    html +=     '<div class="pa-info-cell"><div class="lbl">Tipo da análise</div><div class="val">'+esc(tipoAnaliseDe(h)||'—')+'</div></div>';
+    html +=   '</div>';
+    html += '</div>';
     html += '<div class="pa-info">';
     // Empresa e Projeto em destaque na primeira linha (se houver)
     if(h.empresa || h.projeto){
@@ -6012,11 +6079,9 @@ function prepararPrint(folhasPlanejamento){
     html +=   '<div class="pa-info-row">';
     html +=     '<div class="pa-info-cell"><div class="lbl">Processo</div><div class="val">'+esc(h.processo||'—')+'</div></div>';
     html +=     '<div class="pa-info-cell"><div class="lbl">Código</div><div class="val">'+esc(h.codigo||'—')+'</div></div>';
-    html +=     '<div class="pa-info-cell"><div class="lbl">Data</div><div class="val">'+esc(h.data||'—')+'</div></div>';
     html +=     '<div class="pa-info-cell"><div class="lbl">Planta</div><div class="val">'+esc(h.planta||'—')+'</div></div>';
     html +=   '</div>';
     html +=   '<div class="pa-info-row">';
-    html +=     '<div class="pa-info-cell"><div class="lbl">Engenheiro</div><div class="val">'+esc(h.eng||'—')+'</div></div>';
     html +=     '<div class="pa-info-cell"><div class="lbl">Operador / Posto</div><div class="val">'+esc(h.operator||'—')+'</div></div>';
     html +=     '<div class="pa-info-cell"><div class="lbl">Takt (s)</div><div class="val">'+ (h.takt ? fmtN(h.takt,2) : '—') +'</div></div>';
     html +=     '<div class="pa-info-cell"><div class="lbl">Demanda (peças)</div><div class="val">'+ (h.demand ? fmtN(h.demand,0) : '—') +'</div></div>';
@@ -12783,7 +12848,7 @@ function exportRelatorioPDF(){
 }
 
 // Bloco de identificação do Relatório Final Consolidado:
-// Empresa/Cliente, Projeto, Engº Especialista e Data. Puxa o primeiro
+// Empresa/Cliente, Projeto, engenheiro responsável, data e tipo. Puxa o primeiro
 // valor preenchido entre as folhas do escopo (os campos ficam no
 // cabeçalho de cada folha) e, como reforço, do projeto/pasta ativos.
 function buildReportIdentHtml(){
@@ -12801,16 +12866,15 @@ function buildReportIdentHtml(){
 
   var empresa      = firstHeader('empresa') || (proj && proj.client ? String(proj.client) : '') || '—';
   var projeto      = firstHeader('projeto') || (proj && proj.name   ? String(proj.name)   : '') || '—';
-  var especialista = firstHeader('eng') || '—';
+  var responsavel  = firstHeader('eng') || 'Não informado';
+  var tipos = [];
+  _sheets.forEach(function(s){
+    var t = tipoAnaliseDe(s && s.header);
+    if(t && tipos.indexOf(t) < 0) tipos.push(t);
+  });
 
-  // Data: usa a data do cabeçalho (formato AAAA-MM-DD), senão a data de hoje.
-  var dataStr = firstHeader('data'), dataFmt;
-  if(dataStr){
-    var d = new Date(dataStr + 'T00:00:00');
-    dataFmt = isNaN(d.getTime()) ? dataStr : d.toLocaleDateString('pt-BR');
-  } else {
-    dataFmt = new Date().toLocaleDateString('pt-BR');
-  }
+  // Sem data preenchida, não usa a de hoje: ela não é a data de realização.
+  var dataFmt = dataBR(firstHeader('data')) || 'Não informada';
 
   function cell(label, val){
     return '<div><dt>'+label+'</dt><dd>'+_esc(val)+'</dd></div>';
@@ -12819,8 +12883,9 @@ function buildReportIdentHtml(){
   return '<dl class="rel-ident">'
     + cell('Empresa / cliente', empresa)
     + cell('Projeto', projeto)
-    + cell('Engenheiro especialista', especialista)
-    + cell('Data', dataFmt)
+    + cell('Engenheiro responsável', responsavel)
+    + cell('Data de realização', dataFmt)
+    + cell('Tipo da análise', tipos.join(', ') || 'Não informado')
     + '</dl>';
 }
 
@@ -13001,6 +13066,7 @@ function showFinalReport(){
     return '<div class="frp-overview-card rel-folha">'
       + '<div class="rel-h2">'+esc(x.sheet.label)+'</div>'
       + (s.header.processo ? '<div class="rel-proc">'+esc(s.header.processo)+'</div>' : '')
+      + (tipoAnaliseDe(s.header) ? '<div class="rel-proc">'+esc(tipoAnaliseDe(s.header))+'</div>' : '')
       + '<div class="frp-overview-metrics">'
       +   '<div class="rel-num">'
       +     '<div class="rel-val">'+(m.totalTmu?m.totalTmu.toFixed(0).replace('.',','):'—')+'</div>'
@@ -13451,9 +13517,10 @@ function bookExportHtml(){
   var headerInfo = '';
   if(h.processo) headerInfo += '<p><b>Processo:</b> ' + esc(h.processo) + '</p>';
   if(h.codigo)   headerInfo += '<p><b>Código:</b> '   + esc(h.codigo)   + '</p>';
-  if(h.data)     headerInfo += '<p><b>Data:</b> '     + esc(h.data)     + '</p>';
+  if(h.data)     headerInfo += '<p><b>Data de realização:</b> ' + esc(dataBR(h.data)) + '</p>';
   if(h.planta)   headerInfo += '<p><b>Planta:</b> '   + esc(h.planta)   + '</p>';
-  if(h.eng)      headerInfo += '<p><b>Engenheiro:</b> '+ esc(h.eng)     + '</p>';
+  if(h.eng)      headerInfo += '<p><b>Engenheiro responsável:</b> ' + esc(h.eng) + '</p>';
+  if(tipoAnaliseDe(h)) headerInfo += '<p><b>Tipo da análise:</b> ' + esc(tipoAnaliseDe(h)) + '</p>';
   if(h.operator) headerInfo += '<p><b>Operador/Posto:</b> ' + esc(h.operator) + '</p>';
 
   var doc = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">'
@@ -13493,9 +13560,10 @@ function bookExportDocx(){
   var headerInfo = '';
   if(h.processo) headerInfo += '<p><b>Processo:</b> ' + esc(h.processo) + '</p>';
   if(h.codigo)   headerInfo += '<p><b>Código:</b> '   + esc(h.codigo)   + '</p>';
-  if(h.data)     headerInfo += '<p><b>Data:</b> '     + esc(h.data)     + '</p>';
+  if(h.data)     headerInfo += '<p><b>Data de realização:</b> ' + esc(dataBR(h.data)) + '</p>';
   if(h.planta)   headerInfo += '<p><b>Planta:</b> '   + esc(h.planta)   + '</p>';
-  if(h.eng)      headerInfo += '<p><b>Engenheiro:</b> '+ esc(h.eng)     + '</p>';
+  if(h.eng)      headerInfo += '<p><b>Engenheiro responsável:</b> ' + esc(h.eng) + '</p>';
+  if(tipoAnaliseDe(h)) headerInfo += '<p><b>Tipo da análise:</b> ' + esc(tipoAnaliseDe(h)) + '</p>';
   if(h.operator) headerInfo += '<p><b>Operador/Posto:</b> ' + esc(h.operator) + '</p>';
 
   var html =
@@ -13651,7 +13719,8 @@ window.MTM_XLSX_SMART = window.MTM_XLSX_SMART || (function(){
     if(/^(inicio|início|hora inicio|hora inicial)$/.test(n)) return 'inicio';
     if(/^(fim|hora fim|hora final|termino|término)$/.test(n)) return 'fim';
     if(/^(planta|secao|seção|setor|area|área|linha|posto)$/.test(n)) return 'planta';
-    if(/^(engenheiro|eng|analista|responsavel|responsável|elaborado por)$/.test(n)) return 'eng';
+    if(/^tipo d[ae] analise$|^tipo d[ae] análise$/.test(n)) return 'tipoAnalise';
+    if(/^(engenheiro|engenheiro responsavel|engenheiro responsável|eng|analista|responsavel|responsável|elaborado por)$/.test(n)) return 'eng';
     if(/^(operador|operador posto|posto operador)$/.test(n)) return 'operator';
     if(/^(empresa|empresa cliente|cliente|unidade)$/.test(n)) return 'empresa';
     if(/^(projeto|nome do projeto)$/.test(n)) return 'projeto';
@@ -13985,7 +14054,7 @@ function exportExcel(only){
       ['Gerado em', new Date().toLocaleString('pt-BR')],
       ['Total de folhas', _xs.length],
       [],
-      ['Folha','Empresa','Projeto','Processo','Código','Data','Planta','Engenheiro','Operador/Posto',
+      ['Folha','Empresa','Projeto','Processo','Código','Data de realização','Planta','Engenheiro responsável','Tipo da análise','Operador/Posto',
        'TMU Total','Tempo Padrão (s)','Peças/h','Takt (s)','Allow Total (%)','Linhas']
     ];
     var grandTmu = 0, grandStd = 0;
@@ -13995,17 +14064,17 @@ function exportExcel(only){
       grandTmu += m.tmu; grandStd += m.stdSec;
       resumoAoa.push([
         s.label, h.empresa||'', h.projeto||'', h.processo||'', h.codigo||'', h.data||'',
-        h.planta||'', h.eng||'', h.operator||'',
+        h.planta||'', h.eng||'', tipoAnaliseDe(h), h.operator||'',
         +m.tmu.toFixed(2), +m.stdSec.toFixed(3), m.pph,
         parseFloat(h.takt)||'', m.allow, (s.rows||[]).length
       ]);
     });
     resumoAoa.push([]);
     var grandPph = grandStd > 0 ? Math.floor(3600/grandStd) : 0;
-    resumoAoa.push(['SOMA / TOTAL','','','','','','','','', +grandTmu.toFixed(2), +grandStd.toFixed(3), grandPph,'','','']);
+    resumoAoa.push(['SOMA / TOTAL','','','','','','','','','', +grandTmu.toFixed(2), +grandStd.toFixed(3), grandPph,'','','']);
     var wsResumo = XLSX.utils.aoa_to_sheet(resumoAoa);
     wsResumo['!cols'] = [
-      {wch:22},{wch:22},{wch:22},{wch:24},{wch:14},{wch:11},{wch:14},{wch:18},{wch:18},
+      {wch:22},{wch:22},{wch:22},{wch:24},{wch:14},{wch:18},{wch:14},{wch:24},{wch:22},{wch:18},
       {wch:12},{wch:14},{wch:9},{wch:9},{wch:13},{wch:8}
     ];
     // Configurar impressão da aba Resumo
@@ -14032,11 +14101,12 @@ function exportExcel(only){
       aoaG.push(['Projeto',           h.projeto||'']);
       aoaG.push(['Processo',        h.processo||'']);
       aoaG.push(['Código',          h.codigo||'']);
-      aoaG.push(['Data',            h.data||'']);
+      aoaG.push(['Data de realização', h.data||'']);
       aoaG.push(['Início',          h.inicio||'']);
       aoaG.push(['Fim',             h.fim||'']);
       aoaG.push(['Planta',          h.planta||'']);
-      aoaG.push(['Engenheiro',      h.eng||'']);
+      aoaG.push(['Engenheiro responsável', h.eng||'']);
+      aoaG.push(['Tipo da análise', tipoAnaliseDe(h)]);
       aoaG.push(['Operador/Posto',  h.operator||'']);
       aoaG.push(['Takt (s)',        parseFloat(h.takt)||'']);
       aoaG.push(['Demanda (peças)', parseFloat(h.demand)||'']);
@@ -14199,6 +14269,8 @@ function exportExcel(only){
       aoaM.push(['ANÁLISE MTM', s.label]);
       aoaM.push(['Empresa',     h.empresa||'',    'Projeto',  h.projeto||'']);
       aoaM.push(['Processo',    h.processo||'',   'Operador', h.operator||'']);
+      aoaM.push(['Engenheiro responsável', h.eng||'', 'Data de realização', h.data||'']);
+      aoaM.push(['Tipo da análise', tipoAnaliseDe(h)]);
       aoaM.push(['Takt (s)',    parseFloat(h.takt)||'', 'Tempo Padrão (s)', +m.stdSec.toFixed(3)]);
       // Linha extra com info da planilha de fadiga (se preenchida)
       if(s.fadiga && (s.fadiga.tipo || s.fadiga.secao || s.fadiga.operacao || s.fadiga.descLinha)){
@@ -14314,6 +14386,7 @@ function importExcelHandle(input){
         'fim':'fim',
         'planta':'planta',
         'engenheiro':'eng','eng':'eng','engenheira':'eng',
+        'engenheiro responsável':'eng','engenheiro responsavel':'eng','data de realização':'data','data de realizacao':'data','tipo da análise':'tipoAnalise','tipo da analise':'tipoAnalise','tipo de análise':'tipoAnalise','tipo de analise':'tipoAnalise',
         'operador':'operator','operador/posto':'operator','posto':'operator',
         'takt':'takt','takt (s)':'takt','takt time':'takt',
         'demanda':'demand','demanda (peças)':'demand','demanda (pecas)':'demand',
@@ -14388,7 +14461,7 @@ function importExcelHandle(input){
         if(tipo === 'mtm' || (firstCell === 'ANÁLISE MTM' || firstCell === 'ANALISE MTM')){
           var folha = getOrCreate(labelBase || sheetName);
           // Header mínimo da aba MTM
-          for(var hi=1; hi<Math.min(6, aoa.length); hi++){
+          for(var hi=1; hi<Math.min(8, aoa.length); hi++){
             var hr = aoa[hi] || [];
             for(var col=0; col<hr.length-1; col+=2){
               var k = String(hr[col]||'').trim().toLowerCase();
@@ -16741,6 +16814,7 @@ function balEsc(s){
     var headerKeyMap = {
       'processo':'processo','codigo':'codigo','código':'codigo','data':'data',
       'inicio':'inicio','início':'inicio','fim':'fim','planta':'planta',
+      'engenheiro responsável':'eng','engenheiro responsavel':'eng','data de realização':'data','data de realizacao':'data','tipo da análise':'tipoAnalise','tipo da analise':'tipoAnalise','tipo de análise':'tipoAnalise','tipo de analise':'tipoAnalise',
       'engenheiro':'eng','eng':'eng','operador':'operator','operador/posto':'operator','posto':'operator',
       'empresa':'empresa','empresa / cliente':'empresa','cliente':'empresa','projeto':'projeto',
       'takt':'takt','takt (s)':'takt','demanda':'demand','demanda (peças)':'demand','demanda (pecas)':'demand',

@@ -337,6 +337,9 @@ body.home-clean .so-editor{display:none!important}
 .folha-dados dt{color:var(--text3);font-size:13px}
 .folha-dados dd{margin:0;overflow-wrap:anywhere}
 .folha-dados .btn{margin-left:auto}
+.dado-vazio{padding:0;border:0;background:none;color:var(--text2);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.dado-vazio:hover{color:var(--text)}
+.f-group .f-input[hidden]{display:none}
 .header-card{
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;
   margin-bottom:20px;padding:24px;border-radius:var(--radius);background:var(--surface);
